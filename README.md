@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# whimsy.
 
-## Getting Started
+**A whimsical way to explore your visual memories.**
 
-First, run the development server:
+Drop in your photos and whimsy finds the faces in them, groups them into people, and lets you wander your library on an infinite canvas or in animated 3D layouts. All of it runs in your browser: photos never leave your device.
+
+**Live:** [whimsyyy.vercel.app](https://whimsyyy.vercel.app)
+
+## Features
+
+- **Face detection in the browser.** MediaPipe Face Landmarker (WASM) finds faces and derives bounding boxes from its 478 landmarks.
+- **People, automatically.** Faces are clustered into people with hierarchical agglomerative clustering (union-find, average linkage), weighting landmark descriptors, face proportions and skin tone. Pick a person from the radial face selector to see only their photos.
+- **Seven ways to browse.** An infinite pan-and-zoom canvas, plus 3D layouts built with Three.js: snowfall, sphere, particles, wave, helix and cylinder.
+- **Private by design.** Photos, faces and people are stored locally in IndexedDB.
+- **Any photo format.** Drag and drop JPG, PNG, WebP and iPhone HEIC/HEIF (converted on the fly). EXIF capture dates are read so photos keep their real dates.
+- **Responsive processing.** Models warm up as soon as the app loads, and photos are processed in a background queue (max 2 at a time) so the UI never blocks.
+
+## Tech stack
+
+Next.js 16 · React 19 · TypeScript · Tailwind CSS · MediaPipe Tasks Vision · Three.js (React Three Fiber, Drei) · Framer Motion · IndexedDB (idb) · Zustand
+
+## Run it locally
 
 ```bash
+git clone https://github.com/JaineeraSuhas/whimsy.git
+cd whimsy
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000 and upload a few photos.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How it works
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **Upload**: files are read (HEIC converted), EXIF dates extracted, and saved to IndexedDB.
+2. **Detect**: each photo is queued; MediaPipe returns face landmarks, which become boxes and descriptors.
+3. **Cluster**: faces are grouped into people (`src/lib/face-clustering.ts`).
+4. **Explore**: the canvas or 3D views render the filtered photos; click any photo to open the lightbox.
 
-## Learn More
+## Author
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Suhas Jaineera**: [jaineera.dev](https://jaineera.dev) · [LinkedIn](https://linkedin.com/in/suhas-jaineera) · [GitHub](https://github.com/JaineeraSuhas)
