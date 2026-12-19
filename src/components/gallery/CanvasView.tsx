@@ -1,15 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useBlobUrl } from "@/hooks/use-blob-url";
 import { buildTile, visibleSlots, type Placed } from "@/lib/layout/canvas";
+import { thumbnailUrl } from "@/lib/thumbnails";
 import type { Photo } from "@/lib/types";
 
 const DRAG_THRESHOLD = 6;
 const REDRAW_DISTANCE = 120;
 
 function Card({ photo, slot, onOpen }: { photo: Photo; slot: Placed; onOpen: (id: string) => void }) {
-  const url = useBlobUrl(photo.thumbnail, photo.id);
   return (
     <button
       data-photo-id={photo.id}
@@ -19,10 +18,8 @@ function Card({ photo, slot, onOpen }: { photo: Photo; slot: Placed; onOpen: (id
       style={{ left: slot.x, top: slot.y, width: slot.width }}
     >
       <span className="block w-full overflow-hidden bg-[#111]" style={{ height: slot.height }}>
-        {url && (
-          // eslint-disable-next-line @next/next/no-img-element -- local blob URL
-          <img src={url} alt="" draggable={false} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
-        )}
+        {/* eslint-disable-next-line @next/next/no-img-element -- local blob URL */}
+        <img src={thumbnailUrl(photo)} alt="" decoding="async" draggable={false} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
       </span>
       <span className="block w-full font-mono text-[9px] leading-snug text-white">
         <span className="block truncate font-bold">{photo.name.replace(/\.[^.]+$/, "")}</span>
