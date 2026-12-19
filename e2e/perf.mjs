@@ -1,5 +1,5 @@
 // Scroll smoothness of the canvas with a large library, on a CPU slowed 4x.
-// Usage: npm run build && node e2e/perf.mjs
+// Usage: npm run build && node e2e/perf.mjs [folder of another build to compare]
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ for (let i = 0; i < 150; i++) {
   await sharp(`public/demo/${(i % 8) + 1}.jpeg`).resize(1200, 1200, { fit: "inside" }).modulate({ hue: (i * 37) % 360 }).jpeg().toFile(file);
   files.push(file);
 }
-const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3230"], { stdio: "ignore" });
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3230"], { cwd: process.argv[2] ?? ".", stdio: "ignore" });
 await new Promise((r) => setTimeout(r, 2500));
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome" });
 try {
@@ -23,8 +23,7 @@ try {
   await page.goto("http://localhost:3230");
   await page.getByRole("button", { name: "Enter arena" }).click();
   await page.locator("input[type=file]").setInputFiles(files);
-  await page.getByRole("navigation").waitFor({ timeout: 90000 });
-  await page.waitForFunction(() => document.querySelector("header p")?.textContent?.startsWith("150"), null, { timeout: 90000 });
+  await page.getByText(/150 Items/i).waitFor({ timeout: 150000 });
   await page.waitForTimeout(3500);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });

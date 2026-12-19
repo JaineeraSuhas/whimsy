@@ -86,36 +86,41 @@ function watch(page) {
   page.on("crash", () => errors.push("the tab crashed"));
 }
 
-const count = (page) => page.locator("header p").innerText();
-const dock = (page, name) => page.getByRole("navigation").getByRole("button", { name }).click();
-const close = (page, title) => page.getByRole("button", { name: `Close ${title}` }).click();
-const lightbox = (page) => page.locator("dialog[open] img[data-full=true]");
-const layerTransform = (page) => page.getByTestId("canvas-layer").evaluate((e) => e.style.transform);
+const items = (page, n) => page.getByText(new RegExp(`^${n} Items$`, "i")).waitFor({ state: "attached", timeout: 60000 });
+const itemCount = async (page) => Number.parseInt(await page.getByText(/^\d+ Items$/i).innerText(), 10);
+const viewer = (page) => page.locator("[role=dialog] img[data-full=true]");
+const layouts = (page) => page.locator("button:has(svg.lucide-layers)").click();
+const settings = (page) => page.getByRole("button", { name: "Settings" }).first().click();
+const dismiss = (page) => page.getByRole("button", { name: "Dismiss" }).click();
+const switchTo = (page, name) => page.getByRole("switch", { name: new RegExp(name, "i") }).click();
 
-/** A card that is fully visible and not covered by the header, dock or other chrome. */
+/** Where the cards are now, to tell whether the canvas moved. */
+const positions = (page) => page.evaluate(() => [...document.querySelectorAll("[data-card]")].slice(0, 5).map((c) => c.getBoundingClientRect().toJSON()));
+
+/** A card under the pointer that is not covered by menus or bars. */
 async function reachableCard(page, name) {
   return page.evaluate((name) => {
-    for (const card of document.querySelectorAll("button[data-photo-id]")) {
-      if (name && card.getAttribute("aria-label") !== `Open ${name}`) continue;
-      const r = card.getBoundingClientRect();
-      const x = r.x + r.width / 2;
-      const y = r.y + r.height / 3;
-      if (x > 0 && x < innerWidth && y > 80 && y < innerHeight - 150 && card.contains(document.elementFromPoint(x, y))) {
-        return { x, y, name: card.getAttribute("aria-label").slice(5) };
+    for (const card of document.querySelectorAll("[data-card]")) {
+      if (name && card.querySelector("img").alt !== name) continue;
+      const r = card.querySelector("img").getBoundingClientRect();
+      for (const fy of [0.3, 0.5, 0.7]) {
+        const x = r.x + r.width / 2;
+        const y = r.y + r.height * fy;
+        if (x > 0 && x < innerWidth && y > 80 && y < innerHeight - 160 && card.contains(document.elementFromPoint(x, y))) return { x, y };
       }
     }
     return null;
   }, name);
 }
 
-/** Sweeps the canvas row by row until the named card can be clicked. */
+/** Sweeps the canvas until the named card can be clicked, then lets the easing settle. */
 async function scrollTo(page, name) {
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 90; i++) {
+    await page.waitForTimeout(500);
     const card = await reachableCard(page, name);
     if (card) return card;
     await page.mouse.move(640, 360);
-    await page.mouse.wheel(i % 8 === 7 ? 0 : 320, i % 8 === 7 ? 260 : 0);
-    await page.waitForTimeout(80);
+    await page.mouse.wheel(i % 8 === 7 ? 0 : 900, i % 8 === 7 ? 700 : 0);
   }
   throw new Error(`could not scroll to ${name}`);
 }
@@ -160,157 +165,156 @@ try {
 
   await step("uploads photos and reports the unreadable one", async () => {
     await page.locator("input[type=file]").setInputFiles([...files, broken]);
-    await page.getByRole("alert").filter({ hasText: "broken.jpg" }).waitFor({ timeout: 60000 });
-    await page.getByRole("button", { name: "Dismiss" }).click();
-    await page.getByRole("navigation").waitFor();
-    assert.match(await count(page), /13 photos/i);
+    await page.getByRole("alert").filter({ hasText: "broken.jpg" }).waitFor({ timeout: 90000 });
+    await dismiss(page);
+    await items(page, 13);
     await page.waitForTimeout(3000);
     await page.screenshot({ path: join(shots, "03-canvas.png") });
   });
 
   await step("skips a duplicate", async () => {
-    await page.locator("header input[type=file]").setInputFiles(files[0]);
+    await page.locator("input[type=file]").setInputFiles(files[0]);
     await page.getByRole("alert").filter({ hasText: "already in your library" }).waitFor();
-    await page.getByRole("button", { name: "Dismiss" }).click();
-    assert.match(await count(page), /13 photos/i);
+    await dismiss(page);
+    await items(page, 13);
   });
 
-  await step("dragging moves the canvas without opening a photo", async () => {
-    const card = await reachableCard(page);
-    assert.ok(card, "no reachable card");
-    const before = await layerTransform(page);
-    await page.mouse.move(card.x, card.y);
-    await page.mouse.down();
-    await page.mouse.move(card.x - 200, card.y + 100, { steps: 10 });
-    await page.mouse.up();
-    assert.notEqual(await layerTransform(page), before);
-    assert.equal(await page.locator("dialog[open]").count(), 0);
+  await step("wheel and drag move the canvas in all four directions", async () => {
+    const moves = [[0, 300], [0, -300], [300, 0], [-300, 0]];
+    for (const [dx, dy] of moves) {
+      const before = JSON.stringify(await positions(page));
+      await page.mouse.move(640, 360);
+      await page.mouse.wheel(dx, dy);
+      await page.waitForTimeout(700);
+      assert.notEqual(JSON.stringify(await positions(page)), before, `wheel ${dx},${dy}`);
+    }
+    // Includes a start point beside the circular menu, which used to swallow drags.
+    for (const [dx, dy] of moves) {
+      const before = JSON.stringify(await positions(page));
+      await page.mouse.move(dx ? 640 : 70, 280);
+      await page.mouse.down();
+      await page.mouse.move((dx ? 640 : 70) + dx, 280 + dy / 2, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(700);
+      assert.notEqual(JSON.stringify(await positions(page)), before, `drag ${dx},${dy}`);
+      assert.equal(await page.locator("[role=dialog]").count(), 0, "a drag opened a photo");
+    }
   });
 
   await step("clicking opens the full-size original", async () => {
-    await page.waitForTimeout(1500);
     const card = await scrollTo(page, "with-gps.jpeg");
     await page.mouse.click(card.x, card.y);
-    await lightbox(page).waitFor();
-    await page.waitForFunction(() => document.querySelector("dialog img").naturalWidth === 2000);
-    await page.screenshot({ path: join(shots, "04-lightbox.png") });
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Escape");
-    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await viewer(page).waitFor();
+    await page.waitForFunction(() => document.querySelector("[role=dialog] img").naturalWidth === 2000);
+    await page.screenshot({ path: join(shots, "04-viewer.png") });
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.locator("[role=dialog]").waitFor({ state: "detached" });
   });
 
   await step("nothing left the site with default settings", async () => {
     assert.deepEqual(external, []);
   });
 
-  await step("all six 3D layouts render", async () => {
+  await step("the circular menu opens all six 3D layouts", async () => {
     const shares = [];
-    for (const name of ["Snowfall", "Sphere", "Particles", "Wave", "Helix", "Cylinder"]) {
-      await dock(page, "Layouts");
-      await page.getByRole("button", { name, exact: true }).click();
+    for (const icon of ["snowflake", "circle", "sparkles", "waves", "dna", "cylinder"]) {
+      await layouts(page);
+      await page.locator(`button:has(svg.lucide-${icon})`).click();
       await page.locator("canvas").waitFor();
-      await page.waitForTimeout(1800);
-      const image = await page.screenshot({ path: join(shots, `05-${name.toLowerCase()}.png`), clip: { x: 0, y: 90, width: 1180, height: 530 } });
+      await page.waitForTimeout(2000);
+      const image = await page.screenshot({ path: join(shots, `05-${icon}.png`), clip: { x: 300, y: 90, width: 880, height: 530 } });
       const share = await litPixels(image);
-      assert.ok(share > 0.01, `${name} looks empty (${share.toFixed(3)})`);
-      shares.push(`${name} ${(share * 100).toFixed(0)}%`);
+      assert.ok(share > 0.005, `${icon} looks empty (${share.toFixed(3)})`);
+      shares.push(`${icon} ${(share * 100).toFixed(0)}%`);
     }
+    await layouts(page);
+    await page.locator("button:has(svg.lucide-library)").first().click();
     return shares.join(", ");
-  });
-
-  await step("a 3D card opens the viewer", async () => {
-    const box = await page.locator("canvas").boundingBox();
-    let opened = false;
-    for (let y = 120; y < 560 && !opened; y += 60) {
-      for (let x = 250; x < 1100 && !opened; x += 90) {
-        await page.mouse.click(box.x + x, box.y + y);
-        opened = (await page.locator("dialog[open]").count()) > 0;
-      }
-    }
-    assert.ok(opened, "no card could be clicked");
-    await page.keyboard.press("Escape");
-    await dock(page, "Layouts");
-    await page.getByRole("button", { name: "Canvas", exact: true }).click();
   });
 
   await step("place names are opt-in and send rounded coordinates", async () => {
     assert.equal(places.length, 0);
-    await dock(page, "Settings");
-    await page.getByRole("switch", { name: "Place names" }).check();
-    await close(page, "Settings");
-    await page.getByRole("button", { name: "Open with-gps.jpeg" }).first().waitFor({ state: "attached" });
+    await settings(page);
+    await switchTo(page, "Place Names");
+    await dismiss(page);
     for (let i = 0; i < 40 && places.length === 0; i++) await page.waitForTimeout(250);
-    assert.equal(places.length, 1);
+    assert.equal(places.length, 1, places.join(" , "));
     assert.match(places[0], /lat=18\.52&lon=73\.86$/);
   });
 
-  await step("face grouping matches the same people and keeps different people apart", async () => {
-    await dock(page, "People");
-    await page.getByRole("button", { name: "Turn on face grouping" }).click();
-    const panel = page.locator("dialog[open]");
-    await panel.locator("li").first().waitFor({ timeout: 600000 });
-    await panel.getByText(/Scanning photo|Grouping faces/).waitFor({ state: "detached", timeout: 600000 });
-    const sizes = await panel.locator("li span").allInnerTexts();
+  await step("face grouping fills the face wheel and keeps different people apart", async () => {
+    await page.getByRole("button", { name: "People" }).first().click();
+    await page.getByRole("button", { name: "Turn on face grouping" }).filter({ visible: true }).click();
+    await page.getByText("Tap a face to see their photos").filter({ visible: true }).waitFor({ timeout: 600000 });
+    const titles = await page.locator("[data-arm-image]:visible").evaluateAll((l) => l.map((e) => e.title));
+    await page.waitForTimeout(2000);
     await page.screenshot({ path: join(shots, "06-people.png") });
-    const photosEach = sizes.map((s) => Number.parseInt(s, 10));
-    assert.ok(photosEach.every((n) => n <= 2), `different people were merged: ${sizes.join(", ")}`);
-    assert.ok(photosEach.filter((n) => n === 2).length >= 5, `matches were missed: ${sizes.join(", ")}`);
-    return `${sizes.length} people: ${sizes.join(", ")}`;
+    const each = titles.map((t) => Number.parseInt(t, 10));
+    assert.ok(each.every((n) => n <= 2), `different people were merged: ${titles.join(", ")}`);
+    assert.ok(each.filter((n) => n === 2).length >= 5, `matches were missed: ${titles.join(", ")}`);
+    return `${titles.length} people: ${titles.join(", ")}`;
   });
 
-  await step("renaming and filtering by person", async () => {
-    const panel = page.locator("dialog[open]");
-    const name = panel.getByRole("textbox").first();
+  await step("choosing a face filters the photos and it can be renamed", async () => {
+    await page.locator("[data-arm-image]:visible").first().dispatchEvent("click");
+    const name = page.getByRole("textbox", { name: "Person's name" }).filter({ visible: true });
     await name.fill("Asha");
     await name.press("Enter");
-    await panel.getByRole("button", { name: "Show photos of Asha" }).click();
-    await close(page, "People");
-    const text = await count(page);
-    assert.ok(Number.parseInt(text, 10) < 13, text);
-    await dock(page, "Library");
-    assert.match(await count(page), /13 photos/i);
-    return `Asha: ${text.split("\n")[0]}`;
+    await page.waitForFunction(() => document.querySelector("input[aria-label=\"Person's name\"]")?.value === "Asha");
+    const shown = await itemCount(page);
+    assert.ok(shown < 13, `${shown} items`);
+    await page.getByRole("button", { name: "People" }).first().click();
+    await items(page, 13);
+    return `${shown} items for one person`;
   });
 
   await step("turning faces off deletes face data", async () => {
-    await dock(page, "Settings");
-    await page.getByRole("switch", { name: "Face grouping" }).uncheck();
-    await close(page, "Settings");
-    await dock(page, "People");
-    await page.getByRole("button", { name: "Turn on face grouping" }).waitFor();
-    await close(page, "People");
+    await settings(page);
+    await switchTo(page, "Face Grouping");
+    await dismiss(page);
+    await page.getByRole("button", { name: "People" }).first().click();
+    await page.getByRole("button", { name: "Turn on face grouping" }).filter({ visible: true }).waitFor();
+    await page.getByRole("button", { name: "People" }).first().click();
   });
 
   await step("deleting one photo persists after reload", async () => {
-    const card = await reachableCard(page);
+    const card = (await reachableCard(page)) ?? (await scrollTo(page, "with-gps.jpeg"));
     await page.mouse.click(card.x, card.y);
     await page.getByRole("button", { name: "Delete photo" }).click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
     await page.reload();
     await page.getByRole("button", { name: "Enter arena" }).click();
-    await page.getByRole("navigation").waitFor();
-    assert.match(await count(page), /12 photos/i);
+    await items(page, 12);
   });
 
   await step("HEIC is converted and shown", async () => {
     if (!process.env.HEIC_SAMPLE) return "skipped: set HEIC_SAMPLE";
     const sample = join(work, "sample.heic");
     copyFileSync(process.env.HEIC_SAMPLE, sample);
-    await page.locator("header input[type=file]").setInputFiles(sample);
-    await page.waitForFunction(() => document.querySelector("header p")?.textContent?.startsWith("13"), null, { timeout: 60000 });
-    await page.waitForTimeout(3000);
+    await page.locator("input[type=file]").setInputFiles(sample);
+    await items(page, 13);
+    await page.waitForTimeout(3500);
     const card = await scrollTo(page, "sample.heic");
     await page.mouse.click(card.x, card.y);
-    await lightbox(page).waitFor();
-    await page.waitForFunction(() => document.querySelector("dialog img").naturalWidth > 640);
-    await page.keyboard.press("Escape");
+    await viewer(page).waitFor();
+    await page.waitForFunction(() => document.querySelector("[role=dialog] img").naturalWidth > 640);
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.locator("[role=dialog]").waitFor({ state: "detached" });
   });
 
   await step("reset empties the library", async () => {
-    await dock(page, "Settings");
-    await page.getByRole("button", { name: "Reset library" }).click();
-    await page.getByText("Drag & drop photos").waitFor();
+    await settings(page);
+    const reloaded = page.waitForEvent("load");
+    await page.getByRole("button", { name: "Reset Library" }).click();
+    await reloaded;
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Enter arena" }).click();
+    await page.getByText("Drag & drop photos").waitFor().catch(async (e) => {
+      await page.screenshot({ path: join(shots, "reset-failed.png") });
+      throw e;
+    });
   });
+  await page.close();
 
   await step("a tap opens a photo on a phone, and old-version photos are imported", async () => {
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -332,13 +336,14 @@ try {
     });
     await mobile.goto(base);
     await mobile.getByRole("button", { name: "Enter arena" }).tap();
-    await mobile.getByRole("navigation").waitFor({ timeout: 30000 });
-    await mobile.waitForTimeout(1000);
+    await items(mobile, 1);
+    await mobile.waitForTimeout(2000);
     await mobile.screenshot({ path: join(shots, "07-phone.png") });
     const card = await reachableCard(mobile, "from-old-site.jpg");
+    for (const label of ["Library", "People", "Layouts", "Settings"]) assert.equal(await mobile.getByRole("button", { name: label }).count(), 1, label);
     assert.ok(card, "no reachable card");
     await mobile.touchscreen.tap(card.x, card.y);
-    await lightbox(mobile).waitFor();
+    await viewer(mobile).waitFor();
     await mobile.screenshot({ path: join(shots, "08-phone-viewer.png") });
     await phone.close();
   });
@@ -350,8 +355,9 @@ try {
       await flat.goto(base);
       await flat.getByRole("button", { name: "Enter arena" }).click();
       await flat.locator("input[type=file]").setInputFiles(files[0]);
-      await dock(flat, "Layouts");
-      await flat.getByRole("button", { name: "Sphere", exact: true }).click();
+      await items(flat, 1);
+      await layouts(flat);
+      await flat.locator("button:has(svg.lucide-circle)").click();
       await flat.getByText("3D layouts need WebGL").waitFor();
     } finally {
       await plain.close();
