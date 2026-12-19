@@ -6,11 +6,23 @@ import type { Face } from "../types";
 const MODEL_PATH = "/models";
 let loading: Promise<typeof FaceApi> | null = null;
 
+/**
+ * Left alone, the library can pick its WASM engine, which this site does not set up, when the browser
+ * has no accelerated WebGL. Choose explicitly: WebGL, otherwise the slower plain CPU engine.
+ */
+async function chooseBackend(api: typeof FaceApi) {
+  const tf = api.tf as unknown as { setBackend(name: string): Promise<boolean>; ready(): Promise<void> };
+  const accelerated = await tf.setBackend("webgl").catch(() => false);
+  if (!accelerated) await tf.setBackend("cpu");
+  await tf.ready();
+}
+
 /** Downloads the library and models on first use only. */
 export function loadFaceApi() {
   loading ??= (async () => {
     // The browser build is named explicitly so the Node build never enters the bundle.
     const api = (await import("@vladmandic/face-api/dist/face-api.esm.js")) as unknown as typeof FaceApi;
+    await chooseBackend(api);
     await Promise.all([
       api.nets.ssdMobilenetv1.loadFromUri(MODEL_PATH),
       api.nets.faceLandmark68Net.loadFromUri(MODEL_PATH),
