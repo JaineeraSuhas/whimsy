@@ -25,7 +25,7 @@ export function UploadControl({ state, onFiles, compact }: Props) {
     return (
       <div
         {...getRootProps({ role: "button", "aria-label": "Add photos" })}
-        className="flex h-10 cursor-pointer items-center rounded-full border border-white/10 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur-xl hover:bg-white/20"
+        className="flex h-10 cursor-pointer items-center rounded-full border border-white/10 bg-neutral-800/95 px-5 text-sm font-semibold text-white hover:bg-neutral-700"
       >
         <input {...getInputProps()} />
         {state.busy ? `Adding ${percent}%` : "Add photos"}
