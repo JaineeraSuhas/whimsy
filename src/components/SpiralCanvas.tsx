@@ -288,7 +288,8 @@ function getLayoutPositions(photos: Photo[], layout: 'globe' | 'snowfall' | 'sph
             // Fibonacci Sphere
             const phi = Math.acos(-1 + (2 * index) / Math.max(1, photos.length - 1));
             const theta = Math.sqrt(photos.length * Math.PI) * phi;
-            const r = isMobile ? 32 : 50; // Massively increased for giant canvas feel
+            // Grows with the library, so a few photos stay in view; large libraries reach the original size.
+            const r = Math.min(isMobile ? 32 : 50, Math.max(isMobile ? 9 : 14, Math.sqrt(photos.length) * (isMobile ? 3 : 4.5)));
 
             pos = [
                 r * Math.cos(theta) * Math.sin(phi),
