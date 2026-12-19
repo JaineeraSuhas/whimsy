@@ -10,6 +10,8 @@ export interface ScanStatus {
   running: boolean;
   done: number;
   total: number;
+  /** True while the face models are still downloading. */
+  loading?: boolean;
   error?: string;
 }
 
@@ -55,7 +57,7 @@ export function scanFaces() {
     },
     (error) => {
       console.error("Face scan failed", error);
-      setStatus({ ...status, running: false, error: "Could not load the face models. Check your connection and retry." });
+      setStatus({ ...status, running: false, loading: false, error: "Could not load the face models. Check your connection and retry." });
     },
   );
   return current;
@@ -63,8 +65,9 @@ export function scanFaces() {
 
 async function run(mine: number) {
   const pending = (await listPhotos()).filter((p) => !p.faces || p.faceModel !== FACE_MODEL);
-  setStatus({ running: true, done: 0, total: pending.length });
+  setStatus({ running: true, done: 0, total: pending.length, loading: pending.length > 0 });
   if (pending.length) await loadFaceModels();
+  setStatus({ running: true, done: 0, total: pending.length });
 
   for (const [index, photo] of pending.entries()) {
     if (mine !== generation) return;

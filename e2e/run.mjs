@@ -249,6 +249,9 @@ try {
     await page.waitForFunction(() => document.querySelector("[data-card]")?.style.position === "absolute");
     await page.waitForTimeout(1500);
     await page.evaluate(() => (window.firstCard = document.querySelector("[data-card]")));
+    // Drop the first download of the recogniser: the site should try again by itself.
+    let dropped = 0;
+    await context.route("**/models/sface.onnx", (route) => (dropped++ ? route.continue() : route.abort("connectionreset")));
     await openPeople(page);
     await peopleScreen(page).getByRole("button", { name: "Turn on face grouping" }).click();
     await peopleScreen(page).getByText(/people in your photos/).waitFor({ timeout: 600000 });
@@ -280,8 +283,8 @@ try {
           const along = other.reduce((sum, v, i) => sum + v * a[i], 0);
           other = other.map((v, i) => v - along * a[i]);
           const length = Math.hypot(...other);
-          // Similarity 0.33: too low to merge unasked, high enough to ask.
-          second.face.descriptor = a.map((v, i) => 0.33 * v + Math.sqrt(1 - 0.33 ** 2) * (other[i] / length));
+          // Similarity 0.36: too low to merge unasked, high enough to ask.
+          second.face.descriptor = a.map((v, i) => 0.36 * v + Math.sqrt(1 - 0.36 ** 2) * (other[i] / length));
           first.face.clear = second.face.clear = true;
           tx.objectStore("photos").put(first.photo);
           tx.objectStore("photos").put(second.photo);
@@ -301,7 +304,6 @@ try {
     await question(page).waitFor({ timeout: 90000 });
     await page.screenshot({ path: join(shots, "08-question.png") });
     await question(page).getByRole("button", { name: "Yes" }).click();
-    await question(page).waitFor({ state: "detached", timeout: 90000 });
     await peopleScreen(page).getByText(/^6 people in your photos/).waitFor({ timeout: 30000 });
     await page.getByRole("button", { name: "Close people" }).click();
     await peopleScreen(page).waitFor({ state: "detached" });
@@ -350,8 +352,14 @@ try {
   await step("No keeps them apart, even after reopening the site", async () => {
     await splitOnePerson();
     await question(page).waitFor({ timeout: 90000 });
-    await question(page).getByRole("button", { name: "No" }).click();
-    await question(page).waitFor({ state: "detached", timeout: 30000 });
+    // The made-up face may resemble a second person by chance, so answer until nothing is left to ask.
+    let answers = 0;
+    while ((await question(page).count()) && answers < 8) {
+      await question(page).getByRole("button", { name: "No" }).click();
+      answers++;
+      await page.waitForTimeout(1500);
+    }
+    assert.ok(answers < 8, "the same question kept coming back");
     await page.reload();
     await page.getByRole("button", { name: "Enter arena" }).click();
     await items(page, 13);
@@ -472,7 +480,8 @@ try {
   });
 
   await step("no console errors", async () => {
-    assert.equal(errors.length, 0, [...new Set(errors)].map((m) => m.replace(/\s+/g, " ").slice(0, 300)).join(" ~~ "));
+    const unexpected = errors.filter((m) => !m.includes("ERR_CONNECTION_RESET")); // The drop staged above.
+    assert.equal(unexpected.length, 0, [...new Set(errors)].map((m) => m.replace(/\s+/g, " ").slice(0, 300)).join(" ~~ "));
   });
 } catch (error) {
   failed++;

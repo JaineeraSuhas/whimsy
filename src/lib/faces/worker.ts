@@ -16,10 +16,24 @@ const options: ort.InferenceSession.SessionOptions = { logSeverityLevel: 3 };
 
 let sessions: Promise<{ detector: ort.InferenceSession; recogniser: ort.InferenceSession }> | null = null;
 
+/** A large download over a poor connection can drop, so try a few times before giving up. */
+async function download(url: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    }
+  }
+}
+
 function load() {
   sessions ??= Promise.all([
-    ort.InferenceSession.create("/models/yunet.onnx", options),
-    ort.InferenceSession.create("/models/sface.onnx", options),
+    download("/models/yunet.onnx").then((model) => ort.InferenceSession.create(model, options)),
+    download("/models/sface.onnx").then((model) => ort.InferenceSession.create(model, options)),
   ]).then(([detector, recogniser]) => ({ detector, recogniser }));
   sessions.catch(() => (sessions = null));
   return sessions;

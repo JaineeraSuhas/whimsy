@@ -102,7 +102,13 @@ export function PeopleScreen({ people, photos, facesOn, onEnableFaces, onOpenPho
 
       <div className="mx-auto max-w-5xl px-6 text-center text-sm text-white/60" aria-live="polite">
         {scan.running && (
-          <p>{scan.total ? `Scanning photo ${Math.min(scan.done + 1, scan.total)} of ${scan.total}...` : 'Grouping faces...'}</p>
+          <p>
+            {scan.loading
+              ? 'Getting the face models (about 50 MB, first time only)...'
+              : scan.total
+                ? `Scanning photo ${Math.min(scan.done + 1, scan.total)} of ${scan.total}...`
+                : 'Grouping faces...'}
+          </p>
         )}
         {scan.error && (
           <button onClick={() => void scanFaces()} className="text-red-400 underline">
@@ -182,7 +188,7 @@ export function PeopleScreen({ people, photos, facesOn, onEnableFaces, onOpenPho
           </div>
         </div>
       ) : people.length === 0 ? (
-        <p className="py-24 text-center text-sm text-white/50">{scan.running ? '' : 'No faces found in your photos yet.'}</p>
+        <p className="py-24 text-center text-sm text-white/50">{scan.running || scan.error ? '' : 'No faces found in your photos yet.'}</p>
       ) : (
         <>
           {question && !scan.running && (
