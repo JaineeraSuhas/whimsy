@@ -104,7 +104,7 @@ export async function regroup() {
   const photos = await listPhotos();
   const byFace = new Map(photos.flatMap((photo) => (photo.faces ?? []).map((face) => [face.id, { photo, face }] as const)));
   const clusters = clusterFaces(
-    Array.from(byFace.values(), ({ photo, face }) => ({ id: face.id, photoId: photo.id, descriptor: face.descriptor, clear: face.clear, merged: face.merged })),
+    Array.from(byFace.values(), ({ photo, face }) => ({ id: face.id, photoId: photo.id, descriptor: face.descriptor, clear: face.clear, merged: face.merged, apart: face.apart })),
   );
   const matches = matchPeople(clusters, await listPeople());
   const taken = new Set(matches.map((m) => m?.name));
@@ -153,4 +153,18 @@ export async function mergePeople(keepId: string, otherId: string) {
       .map((p) => (p === keep ? { ...keep, name, named: keep.named || other.named, faceIds: [...faceIds], photoIds: [...new Set([...keep.photoIds, ...other.photoIds])] } : p)),
   );
   await regroup();
+}
+
+/** The user says these two are different people. Remembered on their faces, so they are not asked again. */
+export async function keepApart(firstId: string, secondId: string) {
+  const people = await listPeople();
+  const first = people.find((p) => p.id === firstId);
+  const second = people.find((p) => p.id === secondId);
+  if (!first || !second) return;
+  const mine = new Set(first.faceIds);
+  for (const photo of await listPhotos()) {
+    if (!photo.faces?.some((f) => mine.has(f.id))) continue;
+    const faces = photo.faces.map((f) => (mine.has(f.id) ? { ...f, apart: [...new Set([...(f.apart ?? []), ...second.faceIds])] } : f));
+    await patchPhoto(photo.id, { faces });
+  }
 }

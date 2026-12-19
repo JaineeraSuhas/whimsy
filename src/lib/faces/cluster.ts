@@ -7,6 +7,8 @@ export interface FaceSample {
   clear: boolean;
   /** Set when the user has said these faces are one person. */
   merged?: string;
+  /** Faces the user has said are somebody else. */
+  apart?: string[];
 }
 
 /** Cosine similarities. OpenCV's suggested "same person" cut-off for this model is 0.363. */
@@ -15,12 +17,48 @@ export const DEFAULT_LIMITS = {
   same: 0.38,
   /** A side, small or blurred face joins an existing person above this. */
   attach: 0.3,
+  /** Not close enough to merge unasked, but close enough to ask the user. */
+  ask: 0.27,
 };
 
 export function similarity(a: number[], b: number[]) {
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
   return sum;
+}
+
+const toldApart = (a: FaceSample[], b: FaceSample[]) => {
+  const ids = new Set(b.map((f) => f.id));
+  return a.some((f) => f.apart?.some((id) => ids.has(id))) || b.some((f) => f.apart?.some((id) => a.some((x) => x.id === id)));
+};
+
+export interface Suggestion {
+  first: string;
+  second: string;
+  score: number;
+}
+
+/**
+ * Pairs of people who may be one and the same, best first: those just short of being merged.
+ * People seen together in a photo are never paired.
+ */
+export function suggestPairs(people: { id: string; faces: FaceSample[] }[], limits = DEFAULT_LIMITS): Suggestion[] {
+  const found: Suggestion[] = [];
+  const photos = people.map((p) => new Set(p.faces.map((f) => f.photoId)));
+  for (let i = 0; i < people.length; i++) {
+    for (let j = i + 1; j < people.length; j++) {
+      const a = people[i];
+      const b = people[j];
+      if (b.faces.some((f) => photos[i].has(f.photoId)) || toldApart(a.faces, b.faces)) continue;
+      // The average, as used for grouping: a best-match score would favour large groups, where
+      // some pair of strangers always looks alike.
+      let sum = 0;
+      for (const x of a.faces) for (const y of b.faces) sum += similarity(x.descriptor, y.descriptor);
+      const score = sum / (a.faces.length * b.faces.length);
+      if (score >= limits.ask) found.push({ first: a.id, second: b.id, score });
+    }
+  }
+  return found.sort((x, y) => y.score - x.score);
 }
 
 /**
@@ -59,7 +97,7 @@ export function clusterFaces(faces: FaceSample[], limits = DEFAULT_LIMITS): Face
 
   const allowed = (i: number, j: number) => {
     for (const id of photos[j]) if (photos[i].has(id)) return false;
-    return true;
+    return !toldApart(groups[i], groups[j]);
   };
   const nearest = new Int32Array(n).fill(-1);
   const findNearest = (i: number) => {
@@ -90,7 +128,7 @@ export function clusterFaces(faces: FaceSample[], limits = DEFAULT_LIMITS): Face
     let best: FaceSample[] | undefined;
     let bestScore = limits.attach;
     for (const person of people) {
-      if (person.some((f) => f.photoId === face.photoId)) continue;
+      if (person.some((f) => f.photoId === face.photoId) || toldApart(person, [face])) continue;
       // The three most alike views, so one matching angle is enough.
       const top = person.map((f) => similarity(f.descriptor, face.descriptor)).sort((x, y) => y - x).slice(0, 3);
       const average = top.reduce((sum, v) => sum + v, 0) / top.length;

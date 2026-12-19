@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clusterFaces, matchPeople, type FaceSample } from "@/lib/faces/cluster";
+import { clusterFaces, matchPeople, suggestPairs, type FaceSample } from "@/lib/faces/cluster";
 
 /** A unit vector at an angle: similarity between two is the cosine of the difference. */
 const face = (id: string, photoId: string, degrees: number, extra: Partial<FaceSample> = {}): FaceSample => ({
@@ -48,5 +48,26 @@ describe("matchPeople", () => {
 
   it("returns nothing for a new person", () => {
     expect(matchPeople([[face("new", "9", 0)]], previous)).toEqual([undefined]);
+  });
+});
+
+describe("suggestPairs", () => {
+  const person = (id: string, ...faces: FaceSample[]) => ({ id, faces });
+
+  it("asks about near misses and ignores clear strangers", () => {
+    // 70 degrees apart is a similarity of 0.34: under the merge line, over the asking line.
+    const pairs = suggestPairs([person("a", face("a", "1", 0)), person("b", face("b", "2", 70)), person("c", face("c", "3", 170))]);
+    expect(pairs.map((p) => [p.first, p.second])).toEqual([["a", "b"]]);
+  });
+
+  it("never asks about two people in one photo", () => {
+    expect(suggestPairs([person("a", face("a", "1", 0)), person("b", face("b", "1", 60))])).toEqual([]);
+  });
+
+  it("does not ask again, or merge later, once told they differ", () => {
+    const a = face("a", "1", 0, { apart: ["b"] });
+    const b = face("b", "2", 10);
+    expect(suggestPairs([person("a", a), person("b", b)])).toEqual([]);
+    expect(clusterFaces([a, b])).toHaveLength(2);
   });
 });

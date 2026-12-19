@@ -7,6 +7,8 @@ export interface Face {
   clear: boolean;
   /** Id shared by faces the user has merged into one person. */
   merged?: string;
+  /** Faces the user has said are somebody else. */
+  apart?: string[];
 }
 
 export interface Photo {

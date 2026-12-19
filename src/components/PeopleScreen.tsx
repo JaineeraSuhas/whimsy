@@ -6,7 +6,8 @@ import { ArrowLeft, X } from 'lucide-react';
 import ContributorsWall from '@/components/ui/contributors-section';
 import { useScanStatus } from '@/hooks/use-library';
 import { renamePerson } from '@/lib/db';
-import { mergePeople, scanFaces } from '@/lib/faces/pipeline';
+import { suggestPairs } from '@/lib/faces/cluster';
+import { keepApart, mergePeople, scanFaces } from '@/lib/faces/pipeline';
 import { thumbnailUrl } from '@/lib/thumbnails';
 import type { Person, Photo } from '@/lib/types';
 
@@ -41,6 +42,26 @@ export function PeopleScreen({ people, photos, facesOn, onEnableFaces, onOpenPho
   const [merging, setMerging] = useState(false);
   const [showOnce, setShowOnce] = useState(false);
   const person = people.find((p) => p.id === openId);
+  const [answering, setAnswering] = useState(false);
+
+  // The closest pair the grouping was not sure enough about to merge by itself.
+  const question = useMemo(() => {
+    const faces = new Map(photos.flatMap((photo) => (photo.faces ?? []).map((f) => [f.id, { ...f, photoId: photo.id }] as const)));
+    const [best] = suggestPairs(people.map((p) => ({ id: p.id, faces: p.faceIds.flatMap((id) => faces.get(id) ?? []) })));
+    if (!best) return undefined;
+    return { first: people.find((p) => p.id === best.first)!, second: people.find((p) => p.id === best.second)! };
+  }, [people, photos]);
+
+  const answer = async (same: boolean) => {
+    if (!question) return;
+    setAnswering(true);
+    try {
+      // The larger group comes first in the list, so its name is the one kept.
+      await (same ? mergePeople(question.first.id, question.second.id) : keepApart(question.first.id, question.second.id));
+    } finally {
+      setAnswering(false);
+    }
+  };
 
   const frequent = people.filter((p) => p.photoIds.length > 1);
   const once = people.length - frequent.length;
@@ -164,6 +185,23 @@ export function PeopleScreen({ people, photos, facesOn, onEnableFaces, onOpenPho
         <p className="py-24 text-center text-sm text-white/50">{scan.running ? '' : 'No faces found in your photos yet.'}</p>
       ) : (
         <>
+          {question && !scan.running && (
+            <section aria-label="Same person?" className="mx-auto mt-2 flex w-[min(92vw,24rem)] flex-col items-center gap-3 rounded-3xl border border-white/10 bg-white/5 p-4">
+              <h3 className="font-semibold">Same person?</h3>
+              <div className="flex gap-4">
+                {[question.first, question.second].map((p) => (
+                  <figure key={p.id} className="flex flex-col items-center gap-1">
+                    {urls[p.id] && <img src={urls[p.id]} alt={p.name} className="h-20 w-20 rounded-full border border-white/20 object-cover" />}
+                    <figcaption className="text-xs text-white/60">{p.name}</figcaption>
+                  </figure>
+                ))}
+              </div>
+              <div className="flex gap-3">
+                <button disabled={answering} onClick={() => void answer(true)} className="rounded-full bg-white px-6 py-2 text-sm font-bold text-black disabled:opacity-50">Yes</button>
+                <button disabled={answering} onClick={() => void answer(false)} className={`${pill} disabled:opacity-50`}>No</button>
+              </div>
+            </section>
+          )}
           <ContributorsWall
             title="People"
             subtitle={`${listed.length} ${listed.length === 1 ? 'person' : 'people'} in your photos. Tap a face to see their photos.`}

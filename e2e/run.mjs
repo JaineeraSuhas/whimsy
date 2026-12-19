@@ -261,6 +261,53 @@ try {
     return `${faces} people`;
   });
 
+  /** Turns one person with two photos into two near-matches, then reopens the site so it regroups. */
+  async function splitOnePerson() {
+    await page.evaluate(() => new Promise((done, fail) => {
+      const open = indexedDB.open("whimsy");
+      open.onerror = () => fail(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction(["photos", "people"], "readwrite");
+        const photos = tx.objectStore("photos").getAll();
+        const people = tx.objectStore("people").getAll();
+        people.onsuccess = () => {
+          const all = photos.result.flatMap((photo) => (photo.faces ?? []).map((face) => ({ photo, face })));
+          const find = (id) => all.find((x) => x.face.id === id);
+          const person = people.result.find((p) => p.faceIds.length === 2 && p.faceIds.every((id) => !find(id).face.merged && !find(id).face.apart));
+          const [first, second] = person.faceIds.map(find);
+          const a = first.face.descriptor;
+          let other = a.map((_, i) => Math.sin(i * 12.9898 + 4.1));
+          const along = other.reduce((sum, v, i) => sum + v * a[i], 0);
+          other = other.map((v, i) => v - along * a[i]);
+          const length = Math.hypot(...other);
+          // Similarity 0.33: too low to merge unasked, high enough to ask.
+          second.face.descriptor = a.map((v, i) => 0.33 * v + Math.sqrt(1 - 0.33 ** 2) * (other[i] / length));
+          first.face.clear = second.face.clear = true;
+          tx.objectStore("photos").put(first.photo);
+          tx.objectStore("photos").put(second.photo);
+        };
+        tx.oncomplete = () => (open.result.close(), done());
+      };
+    }));
+    await page.reload();
+    await page.getByRole("button", { name: "Enter arena" }).click();
+    await items(page, 13);
+    await openPeople(page);
+  }
+  const question = (page) => peopleScreen(page).getByRole("region", { name: "Same person?" });
+
+  await step("a near match is asked about, and Yes combines the two", async () => {
+    await splitOnePerson();
+    await question(page).waitFor({ timeout: 90000 });
+    await page.screenshot({ path: join(shots, "08-question.png") });
+    await question(page).getByRole("button", { name: "Yes" }).click();
+    await question(page).waitFor({ state: "detached", timeout: 90000 });
+    await peopleScreen(page).getByText(/^6 people in your photos/).waitFor({ timeout: 30000 });
+    await page.getByRole("button", { name: "Close people" }).click();
+    await peopleScreen(page).waitFor({ state: "detached" });
+    await openPeople(page);
+  });
+
   await step("a face opens that person's photos, which can be renamed and viewed", async () => {
     await peopleScreen(page).locator("button[aria-label^='Person ']").first().dispatchEvent("click");
     const name = peopleScreen(page).getByRole("textbox", { name: "Person's name" });
@@ -298,6 +345,22 @@ try {
     await items(page, mergedPhotos);
     await page.getByRole("button", { name: "Clear filter" }).click();
     await items(page, 13);
+  });
+
+  await step("No keeps them apart, even after reopening the site", async () => {
+    await splitOnePerson();
+    await question(page).waitFor({ timeout: 90000 });
+    await question(page).getByRole("button", { name: "No" }).click();
+    await question(page).waitFor({ state: "detached", timeout: 30000 });
+    await page.reload();
+    await page.getByRole("button", { name: "Enter arena" }).click();
+    await items(page, 13);
+    await page.waitForTimeout(6000); // The site regroups on opening.
+    await openPeople(page);
+    await peopleScreen(page).getByText(/in your photos/).waitFor();
+    assert.equal(await question(page).count(), 0, "asked again");
+    await page.getByRole("button", { name: "Close people" }).click();
+    await peopleScreen(page).waitFor({ state: "detached" });
   });
 
   await step("turning faces off deletes face data", async () => {

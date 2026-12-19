@@ -14,7 +14,8 @@ in your browser: photos are never uploaded.
 - Capture date and GPS read from EXIF.
 - Full-size viewer with download and delete.
 - Optional face grouping on the device (YuNet finds faces, SFace recognises them), in a background worker.
-  Side or blurred views join an existing person instead of creating a new one, and two people can be merged.
+  Side or blurred views join an existing person instead of creating a new one. Close matches are put to you as
+  "Same person?", and any two people can be merged.
   Off by default.
 - Optional place names from OpenStreetMap, sent coordinates rounded to about 1 km. Off by default.
 - Imports photos saved by the previous version of the site.
