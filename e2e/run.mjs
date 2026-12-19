@@ -343,8 +343,23 @@ try {
     await phone.close();
   });
 
+  await step("without WebGL a 3D layout explains itself instead of crashing", async () => {
+    const plain = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome", args: ["--disable-webgl", "--disable-3d-apis"] });
+    try {
+      const flat = await plain.newPage();
+      await flat.goto(base);
+      await flat.getByRole("button", { name: "Enter arena" }).click();
+      await flat.locator("input[type=file]").setInputFiles(files[0]);
+      await dock(flat, "Layouts");
+      await flat.getByRole("button", { name: "Sphere", exact: true }).click();
+      await flat.getByText("3D layouts need WebGL").waitFor();
+    } finally {
+      await plain.close();
+    }
+  });
+
   await step("no console errors", async () => {
-    assert.deepEqual([...new Set(errors)], []);
+    assert.equal(errors.length, 0, [...new Set(errors)].map((m) => m.replace(/\s+/g, " ").slice(0, 300)).join(" ~~ "));
   });
 } catch (error) {
   failed++;
