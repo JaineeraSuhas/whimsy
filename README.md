@@ -58,7 +58,7 @@ npm ci && npm run build && npm start
 ## Limits
 
 - The library lives in one browser on one device. Clearing site data deletes it. It is not a backup.
-- 3D layouts show at most 300 photos; the canvas shows all of them.
+- Very large libraries (hundreds of photos) make the 3D layouts heavier.
 - Face grouping is automatic and can be wrong, especially for small, turned or partly covered faces.
 - Without accelerated WebGL, face grouping runs on the CPU and takes several seconds or more per photo.
 - The 3D layouts need WebGL 2.

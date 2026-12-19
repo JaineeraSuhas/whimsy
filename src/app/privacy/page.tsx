@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Privacy | whimsy." };
 
 export default function Privacy() {
   return (
-    <main className="mx-auto h-dvh max-w-2xl space-y-5 overflow-auto p-8 text-white/80">
+    <main className="h-dvh max-w-2xl flex flex-col gap-5 overflow-auto text-white/80" style={{ margin: "0 auto", padding: 32 }}>
       <Link href="/" className="text-2xl font-bold tracking-tighter text-white">whimsy.</Link>
       <h1 className="text-3xl font-bold text-white">Privacy</h1>
       <p>Your photos are stored in this browser&apos;s own database. There are no accounts, no analytics and no server that receives your photos.</p>

@@ -5,7 +5,7 @@ import { newId } from "./id";
 import type { Photo } from "./types";
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const THUMBNAIL_SIDE = 640;
+const THUMBNAIL_WIDTH = 640;
 
 export const isHeic = (file: { name: string; type: string }) =>
   /\.(heic|heif)$/i.test(file.name) || /^image\/hei[cf]/i.test(file.type);
@@ -51,7 +51,9 @@ async function decode(file: File): Promise<{ bitmap: ImageBitmap; display?: Blob
 }
 
 async function makeThumbnail(bitmap: ImageBitmap): Promise<Blob> {
-  const { width, height } = fitWithin(bitmap.width, bitmap.height, THUMBNAIL_SIDE);
+  // Sized by width so portrait photos stay sharp on the canvas.
+  const side = THUMBNAIL_WIDTH * Math.max(1, bitmap.height / bitmap.width);
+  const { width, height } = fitWithin(bitmap.width, bitmap.height, side);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

@@ -13,7 +13,8 @@ export function thumbnailUrl(photo: { id: string; thumbnail: Blob }) {
 
 export function releaseThumbnail(id: string) {
   const url = urls.get(id);
-  if (url) URL.revokeObjectURL(url);
+  // Cards may still be loading it until the screen has updated.
+  if (url) setTimeout(() => URL.revokeObjectURL(url), 5000);
   urls.delete(id);
 }
 
