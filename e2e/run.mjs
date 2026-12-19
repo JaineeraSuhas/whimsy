@@ -22,7 +22,7 @@ async function fixtures() {
     copyFileSync(`public/demo/${i}.jpeg`, file);
     files.push(file);
   }
-  // Sample portraits that ship with the face library (six different people across two photos),
+  // Sample portraits from a test-only dependency (six different people across two photos),
   // each with a mirrored, darkened copy, so correct grouping is six people with two photos each.
   for (const i of [1, 3]) {
     const source = `node_modules/@vladmandic/face-api/demo/sample${i}.jpg`;
@@ -87,8 +87,7 @@ function watch(page) {
 }
 
 const items = (page, n) => page.getByText(new RegExp(`^${n} Items$`, "i")).waitFor({ state: "attached", timeout: 60000 });
-const itemCount = async (page) => Number.parseInt(await page.getByText(/^\d+ Items$/i).innerText(), 10);
-const viewer = (page) => page.locator("[role=dialog] img[data-full=true]");
+const viewer = (page) => page.locator("[data-viewer] img[data-full=true]");
 const layouts = (page) => page.locator("button:has(svg.lucide-layers)").click();
 const settings = (page) => page.getByRole("button", { name: "Settings" }).first().click();
 const dismiss = (page) => page.getByRole("button", { name: "Dismiss" }).click();
@@ -205,10 +204,10 @@ try {
     const card = await scrollTo(page, "with-gps.jpeg");
     await page.mouse.click(card.x, card.y);
     await viewer(page).waitFor();
-    await page.waitForFunction(() => document.querySelector("[role=dialog] img").naturalWidth === 2000);
+    await page.waitForFunction(() => document.querySelector("[data-viewer] img").naturalWidth === 2000);
     await page.screenshot({ path: join(shots, "04-viewer.png") });
     await page.getByRole("button", { name: "Close" }).click();
-    await page.locator("[role=dialog]").waitFor({ state: "detached" });
+    await page.locator("[data-viewer]").waitFor({ state: "detached" });
   });
 
   await step("nothing left the site with default settings", async () => {
@@ -242,39 +241,68 @@ try {
     assert.match(places[0], /lat=18\.52&lon=73\.86$/);
   });
 
-  await step("face grouping fills the face wheel and keeps different people apart", async () => {
-    await page.getByRole("button", { name: "People" }).first().click();
-    await page.getByRole("button", { name: "Turn on face grouping" }).filter({ visible: true }).click();
-    await page.getByText("Tap a face to see their photos").filter({ visible: true }).waitFor({ timeout: 600000 });
-    const titles = await page.locator("[data-arm-image]:visible").evaluateAll((l) => l.map((e) => e.title));
+  const peopleScreen = (page) => page.getByRole("dialog", { name: "People" });
+  const openPeople = (page) => page.getByRole("button", { name: "People" }).first().click();
+
+  await step("People opens a wall of faces, one per person", async () => {
+    await openPeople(page);
+    await peopleScreen(page).getByRole("button", { name: "Turn on face grouping" }).click();
+    await peopleScreen(page).getByText(/people in your photos/).waitFor({ timeout: 600000 });
+    await page.getByText(/Scanning photo|Grouping faces/).waitFor({ state: "detached", timeout: 600000 });
     await page.waitForTimeout(2000);
     await page.screenshot({ path: join(shots, "06-people.png") });
-    const each = titles.map((t) => Number.parseInt(t, 10));
-    assert.ok(each.every((n) => n <= 2), `different people were merged: ${titles.join(", ")}`);
-    assert.ok(each.filter((n) => n === 2).length >= 5, `matches were missed: ${titles.join(", ")}`);
-    return `${titles.length} people: ${titles.join(", ")}`;
+    const faces = await peopleScreen(page).locator("button[aria-label^='Person ']").count();
+    assert.equal(faces, 6, `${faces} faces on the wall`);
+    return `${faces} people`;
   });
 
-  await step("choosing a face filters the photos and it can be renamed", async () => {
-    await page.locator("[data-arm-image]:visible").first().dispatchEvent("click");
-    const name = page.getByRole("textbox", { name: "Person's name" }).filter({ visible: true });
+  await step("a face opens that person's photos, which can be renamed and viewed", async () => {
+    await peopleScreen(page).locator("button[aria-label^='Person ']").first().dispatchEvent("click");
+    const name = peopleScreen(page).getByRole("textbox", { name: "Person's name" });
     await name.fill("Asha");
     await name.press("Enter");
-    await page.waitForFunction(() => document.querySelector("input[aria-label=\"Person's name\"]")?.value === "Asha");
-    const shown = await itemCount(page);
-    assert.ok(shown < 13, `${shown} items`);
-    await page.getByRole("button", { name: "People" }).first().click();
+    await peopleScreen(page).getByRole("button", { name: "Show on canvas" }).waitFor();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: join(shots, "07-person.png") });
+    const photos = await peopleScreen(page).locator("button[aria-label^='Open ']").count();
+    assert.equal(photos, 2);
+    await peopleScreen(page).locator("button[aria-label^='Open ']").first().click();
+    await viewer(page).waitFor();
+    await page.locator("[data-viewer]").getByRole("button", { name: "Close" }).click();
+    await viewer(page).waitFor({ state: "detached" });
+    assert.equal(await name.inputValue(), "Asha");
+    return `${photos} photos`;
+  });
+
+  let mergedPhotos = 0;
+  await step("two faces can be merged into one person and stay merged", async () => {
+    const others = peopleScreen(page).locator("button[aria-label^='Merge with ']");
+    await peopleScreen(page).getByRole("button", { name: "Same person as..." }).click();
+    assert.equal(await others.count(), 5);
+    await others.first().click();
+    await page.waitForTimeout(4000); // Regrouping rebuilds everyone; the merge must survive it.
+    await peopleScreen(page).getByRole("button", { name: "Same person as..." }).click();
+    assert.equal(await others.count(), 4);
+    assert.equal(await peopleScreen(page).getByRole("textbox", { name: "Person's name" }).inputValue(), "Asha");
+    mergedPhotos = await peopleScreen(page).locator("button[aria-label^='Open ']").count();
+    return `5 people, Asha in ${mergedPhotos} photos`;
+  });
+
+  await step("a person can be shown on the canvas and the filter cleared", async () => {
+    await peopleScreen(page).getByRole("button", { name: "Show on canvas" }).click();
+    await items(page, mergedPhotos);
+    await page.getByRole("button", { name: "Clear filter" }).click();
     await items(page, 13);
-    return `${shown} items for one person`;
   });
 
   await step("turning faces off deletes face data", async () => {
     await settings(page);
     await switchTo(page, "Face Grouping");
     await dismiss(page);
-    await page.getByRole("button", { name: "People" }).first().click();
-    await page.getByRole("button", { name: "Turn on face grouping" }).filter({ visible: true }).waitFor();
-    await page.getByRole("button", { name: "People" }).first().click();
+    await openPeople(page);
+    await peopleScreen(page).getByRole("button", { name: "Turn on face grouping" }).waitFor();
+    await page.getByRole("button", { name: "Close people" }).click();
+    await peopleScreen(page).waitFor({ state: "detached" });
   });
 
   await step("deleting one photo persists after reload", async () => {
@@ -297,9 +325,9 @@ try {
     const card = await scrollTo(page, "sample.heic");
     await page.mouse.click(card.x, card.y);
     await viewer(page).waitFor();
-    await page.waitForFunction(() => document.querySelector("[role=dialog] img").naturalWidth > 640);
+    await page.waitForFunction(() => document.querySelector("[data-viewer] img").naturalWidth > 640);
     await page.getByRole("button", { name: "Close" }).click();
-    await page.locator("[role=dialog]").waitFor({ state: "detached" });
+    await page.locator("[data-viewer]").waitFor({ state: "detached" });
   });
 
   await step("reset empties the library", async () => {
