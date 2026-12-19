@@ -1,194 +1,113 @@
-/**
- * db.ts — IndexedDB via idb
- * Unchanged schema, cleaned up for correctness and a version bump.
- */
+import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
+import type { Original, Person, Photo } from "./types";
 
-import { openDB, DBSchema, IDBPDatabase } from "idb";
-import { FaceDetection } from "./face-detection";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-export interface PhotoMetadata {
-  id: string;
-  originalName: string;
-  date: number;
-  width: number;
-  height: number;
-  mimeType: string;
-  exif?: Record<string, unknown>;
-  embedding?: number[];
+interface Schema extends DBSchema {
+  photos: { key: string; value: Photo };
+  originals: { key: string; value: Original };
+  people: { key: string; value: Person };
 }
 
-export interface Photo {
-  id: string;
-  blob: Blob;
-  thumbnail: Blob;
-  metadata: PhotoMetadata;
-  createdAt: number;
-  faces?: FaceDetection[];
-}
+export const DB_NAME = "whimsy";
+export const LEGACY_DB_NAME = "spiral-db";
 
-export interface DetectedPerson {
-  id: string;
-  name: string;
-  faceIds: string[];
-  anchors?: Float32Array[];
-  skinTone?: { r: number; g: number; b: number };
-  thumbnailBlob: Blob;
-  photoCount: number;
-  createdAt: number;
-}
+let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 
-// ─── Schema ───────────────────────────────────────────────────────────────────
-
-interface SpiralDB extends DBSchema {
-  photos: {
-    key: string;
-    value: Photo;
-    indexes: { "by-date": number };
-  };
-  people: {
-    key: string;
-    value: DetectedPerson;
-    indexes: { "by-photo-count": number };
-  };
-}
-
-const DB_NAME = "spiral-db";
-const DB_VERSION = 5; // bump to ensure clean migration from face-api to MediaPipe
-
-// ─── Init ─────────────────────────────────────────────────────────────────────
-
-let dbPromise: Promise<IDBPDatabase<SpiralDB>>;
-
-export const initDB = (): Promise<IDBPDatabase<SpiralDB>> => {
-  if (!dbPromise) {
-    dbPromise = openDB<SpiralDB>(DB_NAME, DB_VERSION, {
-      upgrade(db, _old, _new, tx) {
-        if (!db.objectStoreNames.contains("photos")) {
-          const photos = db.createObjectStore("photos", { keyPath: "id" });
-          photos.createIndex("by-date", "metadata.date");
-        }
-
-        if (!db.objectStoreNames.contains("people")) {
-          const people = db.createObjectStore("people", { keyPath: "id" });
-          people.createIndex("by-photo-count", "photoCount");
-        } else {
-          const people = tx.objectStore("people");
-          if (!people.indexNames.contains("by-photo-count")) {
-            people.createIndex("by-photo-count", "photoCount");
-          }
-        }
-      },
-    });
-  }
-  return dbPromise;
-};
-
-export const getDB = initDB;
-
-// ─── Photos ───────────────────────────────────────────────────────────────────
-
-export const savePhoto = async (photo: Photo) => {
-  const db = await initDB();
-  return db.put("photos", photo);
-};
-
-export const getAllPhotos = async () => {
-  const db = await initDB();
-  const photos = await db.getAllFromIndex("photos", "by-date");
-  return photos.map(p => {
-    if (p.faces) {
-      p.faces.forEach(f => {
-        if (f.descriptor) f.descriptor = new Float32Array(f.descriptor);
-      });
-    }
-    return p;
+function db() {
+  dbPromise ??= openDB<Schema>(DB_NAME, 1, {
+    upgrade(database) {
+      database.createObjectStore("photos", { keyPath: "id" });
+      database.createObjectStore("originals", { keyPath: "id" });
+      database.createObjectStore("people", { keyPath: "id" });
+    },
   });
-};
+  return dbPromise;
+}
 
-export const getPhotoById = async (id: string) => {
-  const db = await initDB();
-  const p = await db.get("photos", id);
-  if (p?.faces) {
-    p.faces.forEach(f => {
-      if (f.descriptor) f.descriptor = new Float32Array(f.descriptor);
-    });
+const listeners = new Set<() => void>();
+export function onLibraryChange(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+const changed = () => listeners.forEach((listener) => listener());
+
+export async function listPhotos(): Promise<Photo[]> {
+  const photos = await (await db()).getAll("photos");
+  return photos.sort((a, b) => b.takenAt - a.takenAt);
+}
+
+export const listPeople = async () =>
+  (await (await db()).getAll("people")).sort((a, b) => b.photoIds.length - a.photoIds.length);
+
+export const getOriginal = async (id: string) => (await db()).get("originals", id);
+
+export async function addPhoto(photo: Photo, original: Original) {
+  const tx = (await db()).transaction(["photos", "originals"], "readwrite");
+  await Promise.all([tx.objectStore("photos").put(photo), tx.objectStore("originals").put(original), tx.done]);
+  changed();
+}
+
+/** Updates a photo only if it still exists, so background work cannot revive a deleted one. */
+export async function patchPhoto(id: string, patch: Partial<Photo>) {
+  const tx = (await db()).transaction("photos", "readwrite");
+  const photo = await tx.store.get(id);
+  if (photo) await tx.store.put({ ...photo, ...patch, id });
+  await tx.done;
+  if (photo) changed();
+}
+
+export async function deletePhoto(id: string) {
+  const tx = (await db()).transaction(["photos", "originals", "people"], "readwrite");
+  await tx.objectStore("photos").delete(id);
+  await tx.objectStore("originals").delete(id);
+  const people = tx.objectStore("people");
+  for (const person of await people.getAll()) {
+    if (!person.photoIds.includes(id)) continue;
+    const photoIds = person.photoIds.filter((p) => p !== id);
+    if (photoIds.length === 0) await people.delete(person.id);
+    else await people.put({ ...person, photoIds });
   }
-  return p;
-};
+  await tx.done;
+  changed();
+}
 
-export const deletePhoto = async (id: string) => {
-  const db = await initDB();
-  return db.delete("photos", id);
-};
+export async function replacePeople(next: Person[]) {
+  const tx = (await db()).transaction("people", "readwrite");
+  await tx.store.clear();
+  for (const person of next) await tx.store.put(person);
+  await tx.done;
+  changed();
+}
 
-export const clearAllPhotos = async () => {
-  const db = await initDB();
-  const tx = db.transaction(["photos", "people"], "readwrite");
-  await tx.objectStore("photos").clear();
+export async function renamePerson(id: string, name: string) {
+  const tx = (await db()).transaction("people", "readwrite");
+  const person = await tx.store.get(id);
+  const trimmed = name.trim();
+  if (person && trimmed) await tx.store.put({ ...person, name: trimmed, named: true });
+  await tx.done;
+  changed();
+}
+
+/** Removes every face, box and person while keeping the photos. */
+export async function forgetFaces() {
+  const tx = (await db()).transaction(["photos", "people"], "readwrite");
+  const photos = tx.objectStore("photos");
+  for (const photo of await photos.getAll()) {
+    delete photo.faces;
+    await photos.put(photo);
+  }
   await tx.objectStore("people").clear();
   await tx.done;
-};
+  changed();
+}
 
-// ─── People ───────────────────────────────────────────────────────────────────
-
-export const savePerson = async (person: DetectedPerson) => {
-  const db = await initDB();
-  return db.put("people", person);
-};
-
-export const getAllPeople = async () => {
-  const db = await initDB();
-  const people = await db.getAllFromIndex("people", "by-photo-count");
-  return people.map(p => {
-    if (p.anchors) p.anchors = p.anchors.map(a => new Float32Array(a));
-    return p;
-  });
-};
-
-export const getPersonById = async (id: string) => {
-  const db = await initDB();
-  const p = await db.get("people", id);
-  if (p?.anchors) p.anchors = p.anchors.map(a => new Float32Array(a));
-  return p;
-};
-
-export const deletePerson = async (id: string) => {
-  const db = await initDB();
-  return db.delete("people", id);
-};
-
-export const updatePersonName = async (id: string, newName: string) => {
-  const db = await initDB();
-  const tx = db.transaction("people", "readwrite");
-  const person = await tx.store.get(id);
-  if (!person) return;
-  person.name = newName;
-  await tx.store.put(person);
-  await tx.done;
-};
-
-// ─── Cross-reference queries ──────────────────────────────────────────────────
-
-export const getPhotosByPerson = async (personId: string) => {
-  const db = await initDB();
-  const person = await db.get("people", personId);
-  if (!person) return [];
-  const allPhotos = await getAllPhotos();
-  const ids = new Set(person.faceIds);
-  return allPhotos.filter((p) => p.faces?.some((f) => ids.has(f.id)));
-};
-
-export const getPhotosByPeople = async (personIds: string[]) => {
-  if (personIds.length === 0) return [];
-  const db = await initDB();
-
-  const people = await Promise.all(personIds.map((id) => getPersonById(id)));
-  const targetFaceIds = new Set(people.flatMap((p) => p?.faceIds ?? []));
-
-  const allPhotos = await getAllPhotos();
-  return allPhotos.filter((photo) =>
-    photo.faces?.some((face) => targetFaceIds.has(face.id))
-  );
-};
+export async function clearLibrary() {
+  const tx = (await db()).transaction(["photos", "originals", "people"], "readwrite");
+  await Promise.all([
+    tx.objectStore("photos").clear(),
+    tx.objectStore("originals").clear(),
+    tx.objectStore("people").clear(),
+    tx.done,
+  ]);
+  await deleteDB(LEGACY_DB_NAME);
+  changed();
+}
