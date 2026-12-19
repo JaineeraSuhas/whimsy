@@ -1,10 +1,11 @@
-// Copies the face models into public/ so the site serves them itself (no third-party CDN).
+// Copies the ONNX Runtime engine into public/ so the site serves it itself (no third-party CDN).
+// The face models in public/models are part of the repository:
+//   yunet.onnx - face detector, MIT licence      (github.com/opencv/opencv_zoo)
+//   sface.onnx - face recogniser, Apache-2.0     (github.com/opencv/opencv_zoo)
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const from = join("node_modules", "@vladmandic", "face-api", "model");
-const to = join("public", "models");
+const from = join("node_modules", "onnxruntime-web", "dist");
+const to = join("public", "ort");
 mkdirSync(to, { recursive: true });
-for (const name of ["ssd_mobilenetv1_model", "face_landmark_68_model", "face_recognition_model"]) {
-  for (const file of [`${name}-weights_manifest.json`, `${name}.bin`]) copyFileSync(join(from, file), join(to, file));
-}
+for (const file of ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]) copyFileSync(join(from, file), join(to, file));

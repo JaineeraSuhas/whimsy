@@ -2,7 +2,9 @@ import { getOriginal, listPeople, listPhotos, patchPhoto, replacePeople } from "
 import { newId } from "../id";
 import type { Face, Person, Photo } from "../types";
 import { clusterFaces, matchPeople } from "./cluster";
-import { detectFaces } from "./detect";
+import { detectFaces, loadFaceModels } from "./detect";
+
+export const FACE_MODEL = 2;
 
 export interface ScanStatus {
   running: boolean;
@@ -60,10 +62,9 @@ export function scanFaces() {
 }
 
 async function run(mine: number) {
-  const pending = (await listPhotos()).filter((p) => !p.faces);
+  const pending = (await listPhotos()).filter((p) => !p.faces || p.faceModel !== FACE_MODEL);
   setStatus({ running: true, done: 0, total: pending.length });
-  const { loadFaceApi } = await import("./detect");
-  if (pending.length) await loadFaceApi();
+  if (pending.length) await loadFaceModels();
 
   for (const [index, photo] of pending.entries()) {
     if (mine !== generation) return;
@@ -75,7 +76,7 @@ async function run(mine: number) {
       console.warn("Could not scan", photo.name, error);
     }
     if (mine !== generation) return;
-    await patchPhoto(photo.id, { faces });
+    await patchPhoto(photo.id, { faces, faceModel: FACE_MODEL });
     setStatus({ running: true, done: index + 1, total: pending.length });
     await new Promise((r) => setTimeout(r, 0)); // Let the page paint between photos.
   }
@@ -103,7 +104,7 @@ export async function regroup() {
   const photos = await listPhotos();
   const byFace = new Map(photos.flatMap((photo) => (photo.faces ?? []).map((face) => [face.id, { photo, face }] as const)));
   const clusters = clusterFaces(
-    Array.from(byFace.values(), ({ photo, face }) => ({ id: face.id, photoId: photo.id, descriptor: face.descriptor })),
+    Array.from(byFace.values(), ({ photo, face }) => ({ id: face.id, photoId: photo.id, descriptor: face.descriptor, clear: face.clear, merged: face.merged })),
   );
   const matches = matchPeople(clusters, await listPeople());
   const taken = new Set(matches.map((m) => m?.name));
@@ -120,7 +121,7 @@ export async function regroup() {
     // The largest face makes the clearest avatar.
     const best = cluster
       .map((sample) => byFace.get(sample.id)!)
-      .sort((a, b) => b.face.box.width * b.photo.width - a.face.box.width * a.photo.width)[0];
+      .sort((a, b) => Number(b.face.clear) - Number(a.face.clear) || b.face.box.width * b.photo.width - a.face.box.width * a.photo.width)[0];
     people.push({
       id: match?.id ?? newId(),
       name,
@@ -131,4 +132,25 @@ export async function regroup() {
     });
   }
   await replacePeople(people);
+}
+
+/** The user says these two are the same person. Remembered on the faces, so regrouping keeps it. */
+export async function mergePeople(keepId: string, otherId: string) {
+  const people = await listPeople();
+  const keep = people.find((p) => p.id === keepId);
+  const other = people.find((p) => p.id === otherId);
+  if (!keep || !other || keep === other) return;
+  const faceIds = new Set([...keep.faceIds, ...other.faceIds]);
+  for (const photo of await listPhotos()) {
+    if (!photo.faces?.some((f) => faceIds.has(f.id))) continue;
+    await patchPhoto(photo.id, { faces: photo.faces.map((f) => (faceIds.has(f.id) ? { ...f, merged: keep.id } : f)) });
+  }
+  // Regrouping carries ids and names over from this list.
+  const name = keep.named || !other.named ? keep.name : other.name;
+  await replacePeople(
+    people
+      .filter((p) => p !== other)
+      .map((p) => (p === keep ? { ...keep, name, named: keep.named || other.named, faceIds: [...faceIds], photoIds: [...new Set([...keep.photoIds, ...other.photoIds])] } : p)),
+  );
+  await regroup();
 }

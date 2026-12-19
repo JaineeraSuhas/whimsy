@@ -3,6 +3,10 @@ export interface Face {
   /** Fractions (0-1) of the image, so the box is independent of resolution. */
   box: { x: number; y: number; width: number; height: number };
   descriptor: number[];
+  /** Big, sharp and facing the camera. */
+  clear: boolean;
+  /** Id shared by faces the user has merged into one person. */
+  merged?: string;
 }
 
 export interface Photo {
@@ -20,6 +24,8 @@ export interface Photo {
   location?: string;
   /** Undefined until the photo has been scanned for faces. */
   faces?: Face[];
+  /** Which face models produced `faces`; older results are scanned again. */
+  faceModel?: number;
 }
 
 /** The full-size files, kept apart from Photo so listing the library stays light. */

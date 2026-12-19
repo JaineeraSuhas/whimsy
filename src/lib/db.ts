@@ -95,6 +95,7 @@ export async function forgetFaces() {
   const photos = tx.objectStore("photos");
   for (const photo of await photos.getAll()) {
     delete photo.faces;
+    delete photo.faceModel;
     await photos.put(photo);
   }
   await tx.objectStore("people").clear();
