@@ -80,6 +80,7 @@ export default function Lightbox({
         exit={{ opacity: 0 }}
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
         role="dialog"
+        data-viewer
         className="fixed inset-0 z-[10000] bg-black/98 backdrop-blur-2xl flex items-center justify-center select-none"
         onClick={onClose}
         onTouchStart={handleTouchStart}

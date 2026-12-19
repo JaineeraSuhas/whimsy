@@ -6,9 +6,9 @@ import { motion, stagger, useAnimate, AnimatePresence } from "motion/react";
 import UploadDropzone from '@/components/UploadDropzone';
 import SpiralCanvas from '@/components/SpiralCanvas';
 import Floating, { FloatingElement } from '@/components/ui/parallax-floating';
-import { clearLibrary, forgetFaces, listPhotos, renamePerson } from '@/lib/db';
+import { clearLibrary, forgetFaces, listPhotos } from '@/lib/db';
 import type { Photo } from '@/lib/types';
-import { useLibrary, useScanStatus } from '@/hooks/use-library';
+import { useLibrary } from '@/hooks/use-library';
 import { cancelScan, scanFaces } from '@/lib/faces/pipeline';
 import { fingerprint, lookUpPlace } from '@/lib/ingest';
 import { migrateLegacyLibrary } from '@/lib/migrate';
@@ -19,7 +19,7 @@ import Link from 'next/link';
 import { Grid, Users, Plus, Library, Circle, Sparkles, Waves, Dna, Cylinder, Settings, Palette, X, Snowflake } from 'lucide-react';
 import { UploadSection } from '@/components/ui/upload-section';
 import { SyncedAnimation } from '@/components/ui/SyncedAnimation';
-import { RadialFaceSelector, type Person } from '@/components/ui/radial-face-selector';
+import { PeopleScreen } from '@/components/PeopleScreen';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import InfiniteCanvasView from '@/components/InfiniteCanvasView';
 import { CircleMenu } from '@/components/ui/circle-menu';
@@ -177,13 +177,14 @@ function useStablePhotos(photos: Photo[]) {
 export default function Home() {
   const [showApp, setShowApp] = useState(false);
   const { photos, people, loaded, error } = useLibrary();
-  const scan = useScanStatus();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
   const [showDesignModal, setShowDesignModal] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'people'>('all');
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([]);
-  const [showPeopleModal, setShowPeopleModal] = useState(false);
+  const [showPeople, setShowPeople] = useState(false);
+  // When a photo is opened from a person's screen, arrows stay within that person's photos.
+  const [viewerList, setViewerList] = useState<string[] | null>(null);
   const [layoutMode, setLayoutMode] = useState<'canvas' | 'snowfall' | 'sphere' | 'particles' | 'wave' | 'helix' | 'cylinder'>('canvas');
   const [showInitialUpload, setShowInitialUpload] = useState(false);
   const [globalSynced, setGlobalSynced] = useState(false);
@@ -228,12 +229,10 @@ export default function Home() {
     return photos.filter((p) => ids.has(p.id));
   }, [filterMode, photos, people, selectedPersonIds]);
   const filteredPhotos = useStablePhotos(matching);
-  const openPhoto = useCallback((photo: Photo) => setOpenId(photo.id), []);
-
-  const wheel: Person[] = useMemo(
-    () => people.map((p) => ({ id: p.id, name: p.name, thumbnailBlob: p.thumbnail, photoCount: p.photoIds.length })),
-    [people],
-  );
+  const openPhoto = useCallback((photo: Photo) => {
+    setViewerList(null);
+    setOpenId(photo.id);
+  }, []);
 
   const updateSettings = (next: AppSettings) => {
     setSettings(next);
@@ -254,7 +253,7 @@ export default function Home() {
   const handleLibraryClick = () => {
     setFilterMode('all');
     setSelectedPersonIds([]);
-    setShowPeopleModal(false);
+    setShowPeople(false);
     setShowDesignModal(false);
     setShowSettings(false);
   };
@@ -267,37 +266,6 @@ export default function Home() {
     }
   };
 
-  // Text under the face wheel: progress, the switch to turn faces on, or the name of the chosen person.
-  const chosen = selectedPersonIds.length === 1 ? people.find((p) => p.id === selectedPersonIds[0]) : undefined;
-  const peopleExtras = (
-    <div className="flex flex-col items-center gap-2 text-center text-xs text-white/60">
-      {!settings.faces ? (
-        <button onClick={() => void setFaces(true)} className="px-4 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-white text-sm">
-          Turn on face grouping
-        </button>
-      ) : scan.error ? (
-        <button onClick={() => void scanFaces()} className="text-red-400 underline">{scan.error} Retry</button>
-      ) : scan.running ? (
-        <span aria-live="polite">{scan.total ? `Scanning photo ${Math.min(scan.done + 1, scan.total)} of ${scan.total}...` : 'Grouping faces...'}</span>
-      ) : people.length === 0 ? (
-        <span>No faces found in your photos yet.</span>
-      ) : chosen ? (
-        <input
-          key={chosen.id}
-          aria-label="Person's name"
-          defaultValue={chosen.name}
-          maxLength={40}
-          onBlur={(e) => void renamePerson(chosen.id, e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          className="rounded-full bg-white/10 border border-white/10 text-center text-sm text-white"
-        />
-      ) : (
-        <span>Tap a face to see their photos</span>
-      )}
-    </div>
-  );
-  const togglePerson = (id: string) =>
-    setSelectedPersonIds((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
   const settingRow = 'w-full py-4 rounded-2xl bg-white/5 border border-white/10 font-bold';
 
   if (!showApp) {
@@ -429,7 +397,7 @@ export default function Home() {
           <span>Settings</span>
         </button>
         <button
-          onClick={() => (filterMode === 'people' ? handleLibraryClick() : setFilterMode('people'))}
+          onClick={() => setShowPeople(true)}
           className="px-4 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-white/80 text-sm hover:text-white transition-all pointer-events-auto flex items-center gap-2 backdrop-blur-xl shadow-2xl"
         >
           <Users size={16} />
@@ -457,6 +425,11 @@ export default function Home() {
               <span className="text-[10px] md:text-xs font-medium uppercase tracking-widest">
                 {filteredPhotos.length} Items
               </span>
+              {filterMode === 'people' && (
+                <button onClick={handleLibraryClick} className="text-[10px] md:text-xs underline uppercase tracking-widest">
+                  Clear filter
+                </button>
+              )}
             </div>
           </motion.div>
 
@@ -480,55 +453,6 @@ export default function Home() {
           </motion.div>
         </div>
       </div>
-
-      {/* Desktop Radial Face Selector - Floating Widget */}
-      <div className="hidden md:block">
-        {filterMode === 'people' && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, x: 20 }}
-            animate={{ opacity: 1, scale: 1, x: 0 }}
-            exit={{ opacity: 0, scale: 0.9, x: 20 }}
-            className="absolute bottom-24 right-8 z-40 pointer-events-auto"
-          >
-            <div className="bg-black backdrop-blur-3xl rounded-[32px] p-6 shadow-2xl relative flex flex-col items-center gap-3">
-              <RadialFaceSelector people={wheel} selectedPersonIds={selectedPersonIds} onSelectPerson={togglePerson} />
-              {peopleExtras}
-            </div>
-          </motion.div>
-        )}
-      </div>
-
-      {/* People Modal - Dedicated iOS Popup Interface for Mobile */}
-      <AnimatePresence>
-        {showPeopleModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-black pointer-events-auto md:hidden"
-          >
-            {/* Minimalist Mobile People Surface - Just the faces */}
-            <div className="flex-1 flex flex-col items-center justify-center gap-6">
-              <RadialFaceSelector
-                people={wheel}
-                selectedPersonIds={selectedPersonIds}
-                onSelectPerson={(id) => {
-                  setSelectedPersonIds([id]);
-                  setShowPeopleModal(false);
-                }}
-              />
-              {peopleExtras}
-            </div>
-
-            <button
-              onClick={() => setShowPeopleModal(false)}
-              className="mt-12 px-12 py-4 rounded-full bg-white text-black font-extrabold text-sm shadow-2xl md:hover:scale-105 active:scale-95 transition-all mb-12"
-            >
-              DONE
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Design Modal - Fluid Layout Selector for Mobile */}
       <AnimatePresence>
@@ -632,7 +556,6 @@ export default function Home() {
         onFilterChange={(mode) => {
           if (mode === 'people') {
             setFilterMode('people');
-            setShowPeopleModal(true);
             setShowDesignModal(false);
             setShowSettings(false);
           } else {
@@ -641,12 +564,12 @@ export default function Home() {
         }}
         onDesignClick={() => {
           setShowDesignModal(!showDesignModal);
-          setShowPeopleModal(false);
+          setShowPeople(false);
           setShowSettings(false);
         }}
         onSettingsClick={() => {
           setShowSettings(true);
-          setShowPeopleModal(false);
+          setShowPeople(false);
           setShowDesignModal(false);
         }}
         onLayoutClick={() => { }}
@@ -662,17 +585,40 @@ export default function Home() {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {showPeople && (
+          <PeopleScreen
+            people={people}
+            photos={photos}
+            facesOn={settings.faces}
+            onEnableFaces={() => void setFaces(true)}
+            onOpenPhoto={(photo, list) => {
+              setViewerList(list.map((p) => p.id));
+              setOpenId(photo.id);
+            }}
+            onShowOnCanvas={(id) => {
+              setFilterMode('people');
+              setSelectedPersonIds([id]);
+              setLayoutMode('canvas');
+              setShowPeople(false);
+            }}
+            onClose={() => setShowPeople(false)}
+          />
+        )}
+      </AnimatePresence>
+
       {openId && (() => {
-        const index = filteredPhotos.findIndex((p) => p.id === openId);
-        const photo = filteredPhotos[index];
+        const list = viewerList ? photos.filter((p) => viewerList.includes(p.id)) : filteredPhotos;
+        const index = list.findIndex((p) => p.id === openId);
+        const photo = list[index];
         if (!photo) return null;
         return (
           <Lightbox
             photo={photo}
             imageUrl={thumbnailUrl(photo)}
             onClose={() => setOpenId(null)}
-            onNext={index < filteredPhotos.length - 1 ? () => setOpenId(filteredPhotos[index + 1].id) : undefined}
-            onPrev={index > 0 ? () => setOpenId(filteredPhotos[index - 1].id) : undefined}
+            onNext={index < list.length - 1 ? () => setOpenId(list[index + 1].id) : undefined}
+            onPrev={index > 0 ? () => setOpenId(list[index - 1].id) : undefined}
           />
         );
       })()}

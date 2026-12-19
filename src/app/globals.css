@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* dark: styles follow a .dark parent, so they apply whatever the system theme is. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   /* Vibrant Premium Colors */
   --color-primary: #000000;
@@ -26,6 +29,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* Everything outside [data-spacing] keeps the original zero margins and padding. */
+*:where(:not([data-spacing], [data-spacing] *)) {
   margin: 0;
   padding: 0;
 }
