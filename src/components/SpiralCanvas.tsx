@@ -274,7 +274,7 @@ function PhotoMesh({ photo, position, rotation, onClick, index, layoutMode, isPa
 function waveAt(x: number, z: number, time: number, isMobile: boolean) {
     const k = isMobile ? 0.3 : 0.17; // about two crests across the screen
     const amplitude = isMobile ? 2.5 : 8;
-    const phase = x * k + z * 0.2 - time * 1.4;
+    const phase = x * k + z * 0.2 - time * 0.45; // a slow swell: about 14 seconds from crest to crest
     return { y: Math.sin(phase) * amplitude, tilt: Math.atan(Math.cos(phase) * amplitude * k) * 0.6 };
 }
 
