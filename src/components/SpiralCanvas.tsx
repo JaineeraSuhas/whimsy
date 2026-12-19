@@ -199,6 +199,13 @@ function PhotoMesh({ photo, position, rotation, onClick, index, layoutMode, isPa
                 groupRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 0.5 + driftOffset) * 0.1;
                 // Face camera
                 groupRef.current.lookAt(camera.position);
+            } else if (layoutMode === 'wave') {
+                const isMobile = window.innerWidth < 768;
+                const [x, startY, z] = position;
+                const { y, tilt } = waveAt(x, z, state.clock.elapsedTime, isMobile);
+                // startY is the row's height plus the wave at time zero.
+                groupRef.current.position.set(x, startY - waveAt(x, z, 0, isMobile).y + y, z);
+                groupRef.current.rotation.set(0, 0, tilt); // Each card leans with the slope under it.
             } else {
                 // Standard subtle float for other modes
                 // Reset rotation caused by lookAt to ensure flat alignment with group
@@ -214,7 +221,8 @@ function PhotoMesh({ photo, position, rotation, onClick, index, layoutMode, isPa
 
     // Calculate aspect ratio for plane geometry
     const aspect = photo.width / photo.height;
-    const height = layoutMode === 'snowfall' ? 12.0 : 6.0; // Massively increased for Snowfall
+    const smallWave = layoutMode === 'wave' && window.innerWidth < 768;
+    const height = layoutMode === 'snowfall' ? 12.0 : smallWave ? 3.6 : 6.0; // Massively increased for Snowfall
     const width = height * aspect;
 
     return (
@@ -260,6 +268,14 @@ function PhotoMesh({ photo, position, rotation, onClick, index, layoutMode, isPa
             )}
         </group>
     );
+}
+
+/** Height and tilt of the travelling wave at a point, `time` seconds in. */
+function waveAt(x: number, z: number, time: number, isMobile: boolean) {
+    const k = isMobile ? 0.3 : 0.17; // about two crests across the screen
+    const amplitude = isMobile ? 2.5 : 8;
+    const phase = x * k + z * 0.2 - time * 1.4;
+    return { y: Math.sin(phase) * amplitude, tilt: Math.atan(Math.cos(phase) * amplitude * k) * 0.6 };
 }
 
 // Helper to get positions based on layout
@@ -318,12 +334,21 @@ function getLayoutPositions(photos: Photo[], layout: 'globe' | 'snowfall' | 'sph
             rot = [0, 0, 0];
         }
         else if (layout === 'wave') {
-            const cols = isMobile ? 3 : 5;
-            const spacing = isMobile ? 5.5 : 8;
-            const x = (index % cols) * spacing - (cols * spacing) / 2;
-            const z = Math.floor(index / cols) * spacing - 25;
-            const y = Math.sin(x * 0.3) * 8 + Math.cos(z * 0.2) * 5;
-            pos = [x, y, z];
+            if (isMobile) {
+                // A tall screen: separate rippling rows, at most seven, one above the other.
+                const cols = Math.min(photos.length, Math.max(5, Math.ceil(photos.length / 7)));
+                const rows = Math.ceil(photos.length / cols);
+                const row = Math.floor(index / cols);
+                const x = ((index % cols) - (cols - 1) / 2) * 4.6;
+                const z = -row * 2; // shifts each row's wave a little
+                pos = [x, ((rows - 1) / 2 - row) * 6 + waveAt(x, z, 0, true).y, z];
+            } else {
+                // A wide ribbon, far longer than it is deep, so the crests are visible from the front.
+                const cols = Math.min(photos.length, Math.max(8, Math.ceil(Math.sqrt(photos.length * 6))));
+                const x = ((index % cols) - (cols - 1) / 2) * 9;
+                const z = -Math.floor(index / cols) * 9;
+                pos = [x, waveAt(x, z, 0, false).y, z];
+            }
             rot = [0, 0, 0];
         }
         else if (layout === 'helix') {
@@ -356,7 +381,7 @@ function SpiralScene({ photos, layoutMode, isPaused, onOpen }: { photos: Photo[]
 
     return (
         <>
-            <OrbitControls enableDamping dampingFactor={0.05} autoRotate={!isPaused && layoutMode !== 'snowfall'} autoRotateSpeed={0.5} enabled={!isPaused && layoutMode !== 'snowfall'} />
+            <OrbitControls enableDamping dampingFactor={0.05} autoRotate={!isPaused && layoutMode !== 'snowfall' && layoutMode !== 'wave'} autoRotateSpeed={0.5} enabled={!isPaused && layoutMode !== 'snowfall'} />
 
             <group>
                 {layoutItems.map((item) => (
