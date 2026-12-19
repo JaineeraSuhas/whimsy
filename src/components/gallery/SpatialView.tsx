@@ -95,6 +95,13 @@ function Card({ photo, transform, index, mode, height, animate, onOpen }: CardPr
   );
 }
 
+// three.js needs WebGL 2 and throws without it, which would take the whole page down.
+function hasWebGL() {
+  const context = document.createElement("canvas").getContext("webgl2");
+  context?.getExtension("WEBGL_lose_context")?.loseContext();
+  return Boolean(context);
+}
+
 interface Props {
   photos: Photo[];
   mode: SpatialLayout;
@@ -105,6 +112,7 @@ interface Props {
 export default function SpatialView({ photos, mode, paused, onOpen }: Props) {
   const shown = useMemo(() => photos.slice(0, MAX_3D_PHOTOS), [photos]);
   const [environment] = useState(() => ({
+    webgl: hasWebGL(),
     compact: window.innerWidth < 768,
     animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   }));
@@ -115,6 +123,14 @@ export default function SpatialView({ photos, mode, paused, onOpen }: Props) {
   const distance = Math.min(110, extent * 1.4 + (environment.compact ? 30 : 18));
 
   useEffect(() => () => void (document.body.style.cursor = ""), []);
+
+  if (!environment.webgl) {
+    return (
+      <p role="alert" className="flex h-full items-center justify-center p-8 text-center text-white/70">
+        3D layouts need WebGL, which this browser has turned off or does not support. The Canvas layout still works.
+      </p>
+    );
+  }
 
   return (
     <Canvas
