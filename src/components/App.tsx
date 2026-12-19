@@ -175,7 +175,7 @@ export function App() {
         </div>
       </header>
 
-      <nav aria-label="Main" className="absolute bottom-6 left-1/2 z-40 flex -translate-x-1/2 gap-1 rounded-full border border-white/10 bg-black/60 p-1.5 backdrop-blur-xl">
+      <nav aria-label="Main" className="absolute bottom-6 left-1/2 z-40 flex -translate-x-1/2 gap-1 rounded-full border border-white/10 bg-neutral-900/95 p-1.5">
         {dock.map(({ label, Icon, active, onClick }) => (
           <button
             key={label}
