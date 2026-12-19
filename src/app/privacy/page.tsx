@@ -13,7 +13,7 @@ export default function Privacy() {
       <h2 className="text-xl font-bold text-white">Place names (off by default)</h2>
       <p>If you turn this on, the GPS position in each photo is rounded to about 1 km and sent to OpenStreetMap&apos;s Nominatim service, which returns a town name. That service also sees your IP address. Data © OpenStreetMap contributors.</p>
       <h2 className="text-xl font-bold text-white">Face grouping (off by default)</h2>
-      <p>If you turn this on, models downloaded from this site analyse faces on your device. Face data is stored only in this browser, and turning the feature off deletes it.</p>
+      <p>If you turn this on, models downloaded from this site analyse faces on your device (about 50 MB, downloaded once). Face data is stored only in this browser, and turning the feature off deletes it.</p>
       <h2 className="text-xl font-bold text-white">Hosting</h2>
       <p>Like any website, the host serving these pages may keep standard access logs.</p>
     </main>

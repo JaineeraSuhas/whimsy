@@ -23,7 +23,10 @@ const nextConfig: NextConfig = {
   async headers() {
     // Development tooling needs eval, so the policy applies to production builds only.
     if (process.env.NODE_ENV !== "production") return [];
+    const keep = [{ key: "Cache-Control", value: "public, max-age=2592000" }];
     return [
+      { source: "/models/:file*", headers: keep },
+      { source: "/ort/:file*", headers: keep },
       {
         source: "/:path*",
         headers: [

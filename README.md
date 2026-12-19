@@ -13,13 +13,15 @@ in your browser: photos are never uploaded.
 - JPEG, PNG, WebP, GIF, AVIF and HEIC/HEIF, up to 50 MB each.
 - Capture date and GPS read from EXIF.
 - Full-size viewer with download and delete.
-- Optional face grouping, computed on the device with models served by this site. Off by default.
+- Optional face grouping on the device (YuNet finds faces, SFace recognises them), in a background worker.
+  Side or blurred views join an existing person instead of creating a new one, and two people can be merged.
+  Off by default.
 - Optional place names from OpenStreetMap, sent coordinates rounded to about 1 km. Off by default.
 - Imports photos saved by the previous version of the site.
 
 ## Tech stack
 
-Next.js 16 · React 19 · TypeScript · Tailwind CSS · Three.js (React Three Fiber, Drei) · face-api · Motion · IndexedDB (idb)
+Next.js 16 · React 19 · TypeScript · Tailwind CSS · Three.js (React Three Fiber, Drei) · ONNX Runtime · YuNet · SFace · Motion · IndexedDB (idb)
 
 ## Run
 
@@ -53,7 +55,8 @@ npm ci && npm run build && npm start
 
 - Set `NEXT_PUBLIC_SITE_URL` to the public address before building.
 - Serve over HTTPS.
-- `npm run build` copies the face models into `public/models` (about 12 MB).
+- The face models are in `public/models`; `npm run build` copies the engine into `public/ort`.
+  Visitors download about 50 MB the first time they turn face grouping on.
 
 ## Limits
 
@@ -74,6 +77,10 @@ npm ci && npm run build && npm start
 | `src/lib` | Storage, upload, faces, layouts, geocoding |
 | `public/demo` | Photos on the landing page |
 | `tests`, `e2e` | Unit and browser tests |
+
+## Credits
+
+Face models from [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet (MIT) and SFace (Apache-2.0).
 
 ## Author
 
