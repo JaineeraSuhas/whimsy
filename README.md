@@ -1,7 +1,11 @@
 # whimsy.
 
-A photo viewer that runs in the browser. Drop in your photos and explore them as an endless canvas or in six 3D
-layouts (snowfall, sphere, particles, wave, helix, cylinder). Photos never leave the device.
+**A whimsical way to explore your visual memories.**
+
+Drop in your photos and wander your library on an endless canvas or in six animated 3D layouts. Everything is stored
+in your browser: photos are never uploaded.
+
+**Live:** [whimsyyy.vercel.app](https://whimsyyy.vercel.app)
 
 ## Features
 
@@ -12,6 +16,10 @@ layouts (snowfall, sphere, particles, wave, helix, cylinder). Photos never leave
 - Optional face grouping, computed on the device with models served by this site. Off by default.
 - Optional place names from OpenStreetMap, sent coordinates rounded to about 1 km. Off by default.
 - Imports photos saved by the previous version of the site.
+
+## Tech stack
+
+Next.js 16 · React 19 · TypeScript · Tailwind CSS · Three.js (React Three Fiber, Drei) · face-api · Motion · IndexedDB (idb)
 
 ## Run
 
@@ -66,3 +74,7 @@ npm ci && npm run build && npm start
 | `src/lib` | Storage, upload, faces, layouts, geocoding |
 | `public/demo` | Photos on the landing page |
 | `tests`, `e2e` | Unit and browser tests |
+
+## Author
+
+**Suhas Jaineera**: [jaineera.dev](https://jaineera.dev) · [LinkedIn](https://linkedin.com/in/suhas-jaineera) · [GitHub](https://github.com/JaineeraSuhas)
