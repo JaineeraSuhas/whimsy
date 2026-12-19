@@ -1,4 +1,5 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { releaseAllThumbnails, releaseThumbnail } from "./thumbnails";
 import type { Original, Person, Photo } from "./types";
 
 interface Schema extends DBSchema {
@@ -67,6 +68,7 @@ export async function deletePhoto(id: string) {
     else await people.put({ ...person, photoIds });
   }
   await tx.done;
+  releaseThumbnail(id);
   changed();
 }
 
@@ -109,5 +111,6 @@ export async function clearLibrary() {
     tx.done,
   ]);
   await deleteDB(LEGACY_DB_NAME);
+  releaseAllThumbnails();
   changed();
 }
