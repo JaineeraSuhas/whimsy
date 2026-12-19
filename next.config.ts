@@ -1,25 +1,39 @@
-
 import type { NextConfig } from "next";
-import path from "path";
+import pkg from "./package.json";
+
+// The only outside service the page may contact is the opt-in place lookup.
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  "connect-src 'self' blob: data: https://nominatim.openstreetmap.org",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
 
 const nextConfig: NextConfig = {
-  /* config options here */
   reactCompiler: true,
-  transpilePackages: ['@tensorflow/tfjs', '@tensorflow-models/face-detection', '@mediapipe/face_detection'],
-  webpack: (config) => {
-    config.resolve.alias = {
-      ...config.resolve.alias,
-      '@mediapipe/face_detection': path.join(process.cwd(), 'src/lib/mediapipe_shim.js'),
-    };
-    // Fix for potential node dependency issues in browser contexts
-    config.resolve.fallback = {
-      ...config.resolve.fallback,
-      fs: false,
-      path: false,
-      crypto: false,
-      encoding: false, // Fix for face-api.js/node-fetch issues on Vercel
-    };
-    return config;
+  poweredByHeader: false,
+  env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
+  async headers() {
+    // Development tooling needs eval, so the policy applies to production builds only.
+    if (process.env.NODE_ENV !== "production") return [];
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
   },
 };
 
