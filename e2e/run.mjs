@@ -71,6 +71,7 @@ async function step(name, fn) {
     // Close anything left open so one failure does not cascade into the next steps.
     for (const page of browser?.contexts().flatMap((c) => c.pages()) ?? []) await page.keyboard.press("Escape").catch(() => {});
     console.log(`FAIL ${name}: ${error.message.split("\n").slice(0, 6).join(" | ")}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::error title=${name}::${error.message.split("\n").slice(0, 4).join(" | ")}`);
   }
 }
 
@@ -132,7 +133,7 @@ try {
   await waitForServer();
   browser = await chromium.launch({
     channel: process.env.BROWSER_CHANNEL ?? "chrome",
-    args: ["--enable-unsafe-swiftshader", "--use-angle=default"],
+    args: (process.env.BROWSER_ARGS ?? "--enable-unsafe-swiftshader --use-angle=default").split(" "),
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
@@ -348,6 +349,7 @@ try {
 } catch (error) {
   failed++;
   console.log("FAIL setup:", error.message);
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=setup::${error.message.split("\n").slice(0, 4).join(" | ")}`);
 } finally {
   await browser?.close();
   server.kill();
