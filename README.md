@@ -77,4 +77,4 @@ npm ci && npm run build && npm start
 
 ## Author
 
-**Suhas Jaineera**: [jaineera.dev](https://jaineera.dev) · [LinkedIn](https://linkedin.com/in/suhas-jaineera) · [GitHub](https://github.com/JaineeraSuhas)
+**Suhas Jaineera**: [jaineera.dev](https://jaineera.dev) · [LinkedIn](https://linkedin.com/in/suhas-jaineera-7481b4330) · [GitHub](https://github.com/JaineeraSuhas)
