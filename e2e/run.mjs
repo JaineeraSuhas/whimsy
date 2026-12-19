@@ -376,6 +376,13 @@ try {
     assert.ok(card, "no reachable card");
     await mobile.touchscreen.tap(card.x, card.y);
     await viewer(mobile).waitFor();
+    await mobile.waitForTimeout(800);
+    const picture = await viewer(mobile).boundingBox();
+    for (const name of ["Close", "Delete photo", "Download original"]) {
+      const b = await mobile.locator("[data-viewer]").getByLabel(name).boundingBox();
+      const overlaps = b.x < picture.x + picture.width && b.x + b.width > picture.x && b.y < picture.y + picture.height && b.y + b.height > picture.y;
+      assert.ok(!overlaps && b.x >= 0 && b.x + b.width <= 390, `${name} is over the photo or off screen`);
+    }
     await mobile.screenshot({ path: join(shots, "08-phone-viewer.png") });
     await phone.close();
   });

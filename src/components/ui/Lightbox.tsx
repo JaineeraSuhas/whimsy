@@ -93,57 +93,43 @@ export default function Lightbox({
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
           transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="relative max-w-[92vw] max-h-[88vh] flex items-center justify-center"
+          className="relative max-w-[92vw] max-h-[80vh] flex items-center justify-center"
           onClick={(e) => e.stopPropagation()} // don't close when clicking image
         >
           <img
             src={fullUrl ?? imageUrl}
             data-full={Boolean(fullUrl)}
             alt={photo.name}
-            className="max-w-[92vw] max-h-[88vh] object-contain rounded-xl select-none shadow-[0_32px_80px_rgba(0,0,0,0.9)]"
+            className="max-w-[92vw] max-h-[80vh] object-contain rounded-xl select-none shadow-[0_32px_80px_rgba(0,0,0,0.9)]"
             draggable={false}
           />
 
-          <div className="absolute top-4 left-4 md:top-6 md:left-6 z-[10000] flex gap-2">
-            {downloadUrl && (
-              <a href={downloadUrl} download={photo.name} aria-label="Download original" className="p-3 rounded-full bg-black/60 hover:bg-black/90 border border-white/20 text-white">
-                <Download className="w-5 h-5" />
-              </a>
-            )}
-            <button onClick={remove} aria-label="Delete photo" className="p-3 rounded-full bg-black/60 hover:bg-black/90 border border-white/20 text-white">
-              <Trash2 className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Close button — positioned ON the image top right */}
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="absolute top-4 right-4 md:top-6 md:right-6 z-[10000] p-3 rounded-full bg-black/60 hover:bg-black/90 border border-white/20 text-white transition-all duration-300 cursor-pointer active:scale-95 shadow-2xl backdrop-blur-xl"
-          >
-            <X className="w-5 h-5 md:w-6 md:h-6" />
-          </button>
-
-          {/* Left swipe hint on sides */}
-          {onPrev && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onPrev(); }}
-              className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-14 p-4 rounded-full text-white/30 hover:text-white/80 transition-colors cursor-pointer"
-              aria-label="Previous"
-            >
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-            </button>
-          )}
-          {onNext && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onNext(); }}
-              className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-14 p-4 rounded-full text-white/30 hover:text-white/80 transition-colors cursor-pointer"
-              aria-label="Next"
-            >
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-            </button>
-          )}
         </motion.div>
+
+        {/* Controls sit at the edges of the screen, clear of the photo. */}
+        <div className="absolute top-4 left-4 flex gap-2" onClick={(e) => e.stopPropagation()}>
+          {downloadUrl && (
+            <a href={downloadUrl} download={photo.name} aria-label="Download original" className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 hover:bg-black/90 border border-white/20 text-white cursor-pointer backdrop-blur-xl">
+              <Download className="w-5 h-5" />
+            </a>
+          )}
+          <button onClick={remove} aria-label="Delete photo" className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 hover:bg-black/90 border border-white/20 text-white cursor-pointer backdrop-blur-xl">
+            <Trash2 className="w-5 h-5" />
+          </button>
+        </div>
+        <button onClick={onClose} aria-label="Close" className="absolute top-4 right-4 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 hover:bg-black/90 border border-white/20 text-white cursor-pointer backdrop-blur-xl">
+          <X className="w-5 h-5" />
+        </button>
+        {onPrev && (
+          <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="left-2 absolute top-1/2 -translate-y-1/2 flex h-12 w-12 items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white cursor-pointer" aria-label="Previous">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+        )}
+        {onNext && (
+          <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="right-2 absolute top-1/2 -translate-y-1/2 flex h-12 w-12 items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white cursor-pointer" aria-label="Next">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        )}
       </motion.div>
     </AnimatePresence>
   );
