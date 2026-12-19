@@ -53,6 +53,7 @@ const MenuItem = ({ icon, label, onClick, index, totalItems, isOpen, isActive }:
     return (
         <motion.button
             onClick={onClick}
+            aria-label={label}
             animate={{
                 x: isOpen ? x : 0,
                 y: isOpen ? y : 0
