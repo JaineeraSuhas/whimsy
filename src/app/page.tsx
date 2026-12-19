@@ -555,7 +555,7 @@ export default function Home() {
         showDesign={showDesignModal}
         onFilterChange={(mode) => {
           if (mode === 'people') {
-            setFilterMode('people');
+            setShowPeople(true);
             setShowDesignModal(false);
             setShowSettings(false);
           } else {

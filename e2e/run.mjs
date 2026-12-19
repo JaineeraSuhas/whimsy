@@ -367,6 +367,10 @@ try {
     await items(mobile, 1);
     await mobile.waitForTimeout(2000);
     await mobile.screenshot({ path: join(shots, "07-phone.png") });
+    await mobile.getByRole("button", { name: "People" }).filter({ visible: true }).tap();
+    await mobile.getByRole("dialog", { name: "People" }).waitFor({ timeout: 8000 });
+    await mobile.getByRole("button", { name: "Close people" }).tap();
+    await mobile.getByRole("dialog", { name: "People" }).waitFor({ state: "detached" });
     const card = await reachableCard(mobile, "from-old-site.jpg");
     for (const label of ["Library", "People", "Layouts", "Settings"]) assert.equal(await mobile.getByRole("button", { name: label }).count(), 1, label);
     assert.ok(card, "no reachable card");
