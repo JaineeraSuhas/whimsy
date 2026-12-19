@@ -245,6 +245,10 @@ try {
   const openPeople = (page) => page.getByRole("button", { name: "People" }).first().click();
 
   await step("People opens a wall of faces, one per person", async () => {
+    // A rebuilt canvas puts new card elements in place of the old ones. Wait for it to settle first.
+    await page.waitForFunction(() => document.querySelector("[data-card]")?.style.position === "absolute");
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => (window.firstCard = document.querySelector("[data-card]")));
     await openPeople(page);
     await peopleScreen(page).getByRole("button", { name: "Turn on face grouping" }).click();
     await peopleScreen(page).getByText(/people in your photos/).waitFor({ timeout: 600000 });
@@ -253,6 +257,7 @@ try {
     await page.screenshot({ path: join(shots, "06-people.png") });
     const faces = await peopleScreen(page).locator("button[aria-label^='Person ']").count();
     assert.equal(faces, 6, `${faces} faces on the wall`);
+    assert.ok(await page.evaluate(() => window.firstCard.isConnected), "the canvas was rebuilt during the face scan");
     return `${faces} people`;
   });
 

@@ -171,7 +171,11 @@ async function backfillPlaces() {
 /** Keeps the same array while nothing visible has changed, so the canvas keeps its scroll position. */
 function useStablePhotos(photos: Photo[]) {
   const key = photos.map((p) => `${p.id}:${p.location ?? ''}`).join('|');
-  return useMemo(() => photos, [key]);
+  // Kept in state, not useMemo: the React compiler works out its own dependencies and would
+  // hand on every re-read of the library, rebuilding the canvas many times during a face scan.
+  const [stable, setStable] = useState({ key, photos });
+  if (stable.key !== key) setStable({ key, photos });
+  return stable.key === key ? stable.photos : photos;
 }
 
 export default function Home() {

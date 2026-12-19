@@ -174,10 +174,15 @@ export default function InfiniteCanvasView({ photos, onOpenPhoto }: InfiniteCanv
     };
   }, [photos, dimensions, isMounted]);
 
+  // Which cards exist and where. A changed caption (a place name arriving) is not a new layout.
+  const layoutKey = `${dimensions.w}x${dimensions.h}:${photos.map((p) => p.id).join()}`;
+  // Fresh elements for each layout, so measurements never start from the previous one's styles.
+  const generation = [...layoutKey].reduce((hash, c) => (hash * 31 + c.charCodeAt(0)) | 0, 0);
+
   const canvasChildren = useMemo(() => {
     return layoutData.cards.map((card) => (
       <div
-        key={`${card.photo.id}-${card.index}`}
+        key={`${generation}-${card.index}`}
         className="absolute"
         data-card={card.index}
         style={{
@@ -204,8 +209,6 @@ export default function InfiniteCanvasView({ photos, onOpenPhoto }: InfiniteCanv
               alt={card.photo.name}
               className="w-full h-full object-cover select-none transition-transform duration-[1.2s] ease-out md:group-hover:scale-[1.04] active:scale-[0.98]"
               draggable={false}
-              loading="lazy"
-              decoding="async"
             />
           </div>
 
@@ -229,7 +232,7 @@ export default function InfiniteCanvasView({ photos, onOpenPhoto }: InfiniteCanv
         </motion.div>
       </div>
     ));
-  }, [layoutData.cards]);
+  }, [layoutData.cards, generation]);
 
   const openCard = useCallback(
     (index: number) => {
@@ -263,6 +266,7 @@ export default function InfiniteCanvasView({ photos, onOpenPhoto }: InfiniteCanv
         contentWidth={layoutData.totalW}
         contentHeight={layoutData.totalH}
         onItemClick={openCard}
+        layoutKey={layoutKey}
       >
         {canvasChildren}
       </InfiniteCanvas>

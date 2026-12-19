@@ -29,6 +29,8 @@ export interface InfiniteCanvasProps {
   contentHeight?: number;
   /** Called with the card's data-card number on a click or tap that was not a drag. */
   onItemClick?: (index: number) => void;
+  /** Changes only when the set of cards does. The canvas is measured again then, and only then. */
+  layoutKey: string;
 }
 
 export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
@@ -43,6 +45,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
   contentWidth,
   contentHeight,
   onItemClick,
+  layoutKey,
 }) => {
   const internalScrollSpeed = mapSpeedUiToInternal(scrollSpeed);
   const internalDragSpeed = mapSpeedUiToInternal(dragSpeed);
@@ -57,6 +60,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
     height: number;
     ease: number;
     shown: boolean | null;
+    transform: string;
     originalStyles: Partial<CSSStyleDeclaration>;
   }[]>([]);
 
@@ -149,7 +153,6 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
         width: `${rect.width}px`,
         height: `${rect.height}px`,
         margin: "0",
-        backfaceVisibility: "hidden",
         userSelect: "none",
       });
       return {
@@ -160,20 +163,18 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
         height: rect.height,
         ease: Math.random() * 0.5 + 0.5, // parallax weight
         shown: null as boolean | null,
+        transform: "",
         originalStyles,
       };
     });
 
-    scroll.current.current = { x: 0, y: 0 };
-    scroll.current.target = { x: 0, y: 0 };
-    scroll.current.last = { x: 0, y: 0 };
-
+    // The scroll position is deliberately kept, so a rebuild (resize, new photos) does not jump.
     parentDimensions.current = { width: parentWidth, height: parentHeight };
   };
 
   const cleanupInfiniteCanvas = () => {
     elementsRef.current.forEach(({ element, originalStyles }) => {
-      Object.assign(element.style, originalStyles, { willChange: "", opacity: "", visibility: "", pointerEvents: "" });
+      Object.assign(element.style, originalStyles, { opacity: "", visibility: "", pointerEvents: "" });
     });
     elementsRef.current = [];
   };
@@ -225,7 +226,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
       }
       cleanupInfiniteCanvas();
     };
-  }, [children]);
+  }, [layoutKey]);
 
   useEffect(() => {
     const handleWheel = (e: WheelEvent) => {
@@ -339,6 +340,15 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
     mouse.current.y.c += (mouse.current.y.t - mouse.current.y.c) * 0.04;
     mouse.current.press.c += (mouse.current.press.t - mouse.current.press.c) * 0.04;
 
+    const settle = (value: number, target: number) => (Math.abs(target - value) < 0.001 ? target : value);
+    mouse.current.x.c = settle(mouse.current.x.c, mouse.current.x.t);
+    mouse.current.y.c = settle(mouse.current.y.c, mouse.current.y.t);
+    scroll.current.delta.x.c = settle(scroll.current.delta.x.c, scroll.current.delta.x.t);
+    scroll.current.delta.y.c = settle(scroll.current.delta.y.c, scroll.current.delta.y.t);
+    for (const axis of ["x", "y"] as const) {
+      if (Math.abs(scroll.current.target[axis] - scroll.current.current[axis]) < 0.05) scroll.current.current[axis] = scroll.current.target[axis];
+    }
+
     const scrollX = scroll.current.current.x;
     const scrollY = scroll.current.current.y;
     const { width: worldW, height: worldH } = parentDimensions.current;
@@ -357,13 +367,13 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = React.memo(({
       if (visible !== item.shown) {
         item.shown = visible;
         item.element.style.visibility = visible ? "visible" : "hidden";
-        item.element.style.willChange = visible ? "transform" : "";
       }
       if (!visible) continue;
 
       const px = 5 * scroll.current.delta.x.c * item.ease + (mouse.current.x.c - 0.5) * item.width * 0.6 * parallax;
       const py = 5 * scroll.current.delta.y.c * item.ease + (mouse.current.y.c - 0.5) * item.height * 0.6 * parallax;
-      item.element.style.transform = `translate3d(${x + px}px, ${y + py}px, 0)`;
+      const transform = `translate3d(${(x + px).toFixed(1)}px, ${(y + py).toFixed(1)}px, 0)`;
+      if (transform !== item.transform) item.element.style.transform = item.transform = transform;
     }
 
     scroll.current.last.x = scroll.current.current.x;
