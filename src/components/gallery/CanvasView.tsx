@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildTile, visibleSlots, type Placed } from "@/lib/layout/canvas";
 import { thumbnailUrl } from "@/lib/thumbnails";
 import type { Photo } from "@/lib/types";
@@ -56,9 +56,38 @@ export function CanvasView({ photos, onOpen }: { photos: Photo[]; onOpen: (id: s
     if (layer.current) layer.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     if (Math.hypot(x - drawn.current.x, y - drawn.current.y) > REDRAW_DISTANCE) {
       drawn.current = { x, y };
-      setDrawnAt({ x, y });
+      startTransition(() => setDrawnAt({ x, y })); // Adding cards must not delay the next frame.
     }
   }, []);
+
+  const pending = useRef({ x: 0, y: 0 });
+  const stop = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    pending.current = { x: 0, y: 0 };
+  }, []);
+
+  // Wheel and arrow keys arrive in jumps; ease each one over a few frames.
+  const scrollBy = useCallback(
+    (dx: number, dy: number) => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return move(dx, dy);
+      pending.current = { x: pending.current.x + dx, y: pending.current.y + dy };
+      cancelAnimationFrame(frame.current);
+      let last = performance.now();
+      const step = (now: number) => {
+        // Scaled by elapsed time, so it feels the same on 60 Hz and 120 Hz screens.
+        const share = 1 - Math.pow(0.75, Math.max(1, now - last) / 16.7);
+        last = now;
+        const rest = pending.current;
+        const done = Math.hypot(rest.x, rest.y) < 0.5;
+        const part = done ? rest : { x: rest.x * share, y: rest.y * share };
+        pending.current = { x: rest.x - part.x, y: rest.y - part.y };
+        move(part.x, part.y);
+        if (!done) frame.current = requestAnimationFrame(step);
+      };
+      frame.current = requestAnimationFrame(step);
+    },
+    [move],
+  );
 
   const glide = useCallback(() => {
     const step = () => {
@@ -81,7 +110,7 @@ export function CanvasView({ photos, onOpen }: { photos: Photo[]; onOpen: (id: s
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : 1;
-      move(-e.deltaX * unit, -e.deltaY * unit);
+      scrollBy(-e.deltaX * unit, -e.deltaY * unit);
     };
     element.addEventListener("wheel", wheel, { passive: false });
     return () => {
@@ -89,7 +118,7 @@ export function CanvasView({ photos, onOpen }: { photos: Photo[]; onOpen: (id: s
       element.removeEventListener("wheel", wheel);
       cancelAnimationFrame(frame.current);
     };
-  }, [move]);
+  }, [scrollBy]);
 
   const tile = useMemo(() => buildTile(photos.map((p) => p.width / p.height), size.width, size.height), [photos, size]);
   const slots = size.width ? visibleSlots(tile, drawnAt, size.width, size.height) : [];
@@ -110,7 +139,7 @@ export function CanvasView({ photos, onOpen }: { photos: Photo[]; onOpen: (id: s
       className="relative h-full w-full cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing"
       onPointerDown={(e) => {
         if (e.button !== 0 || pointer.current) return;
-        cancelAnimationFrame(frame.current);
+        stop();
         dragged.current = false;
         velocity.current = { x: 0, y: 0 };
         pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, time: performance.now() };
@@ -139,7 +168,7 @@ export function CanvasView({ photos, onOpen }: { photos: Photo[]; onOpen: (id: s
         const step = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[e.key];
         if (step) {
           e.preventDefault();
-          move(step[0], step[1]);
+          scrollBy(step[0], step[1]);
         }
       }}
     >
