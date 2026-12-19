@@ -248,8 +248,8 @@ try {
     await dock(page, "People");
     await page.getByRole("button", { name: "Turn on face grouping" }).click();
     const panel = page.locator("dialog[open]");
-    await panel.locator("li").first().waitFor({ timeout: 240000 });
-    await panel.getByText(/Scanning photo|Grouping faces/).waitFor({ state: "detached", timeout: 240000 });
+    await panel.locator("li").first().waitFor({ timeout: 600000 });
+    await panel.getByText(/Scanning photo|Grouping faces/).waitFor({ state: "detached", timeout: 600000 });
     const sizes = await panel.locator("li span").allInnerTexts();
     await page.screenshot({ path: join(shots, "06-people.png") });
     const photosEach = sizes.map((s) => Number.parseInt(s, 10));
