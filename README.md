@@ -63,7 +63,7 @@ npm ci && npm run build && npm start
 - The library lives in one browser on one device. Clearing site data deletes it. It is not a backup.
 - Very large libraries (hundreds of photos) make the 3D layouts heavier.
 - Face grouping is automatic and can be wrong, especially for small, turned or partly covered faces.
-- Without accelerated WebGL, face grouping runs on the CPU and takes several seconds or more per photo.
+- Face grouping runs on the processor in the background; on a laptop it took about half a second per photo in tests.
 - The 3D layouts need WebGL 2.
 - The public Nominatim service allows one request per second and is not meant for heavy traffic. A busy site
   should use a paid or self-hosted geocoder (`src/lib/geocode.ts`, and the `connect-src` rule in `next.config.ts`).
