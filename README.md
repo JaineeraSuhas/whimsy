@@ -85,4 +85,4 @@ Face models from [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet (MIT)
 
 ## Author
 
-**Suhas Jaineera**: [jaineera.dev](https://jaineera.dev) · [LinkedIn](https://linkedin.com/in/suhas-jaineera-7481b4330) · [GitHub](https://github.com/JaineeraSuhas)
+**Suhas Jaineera**: [jaineera.dev](https://jaineera.dev) · [LinkedIn](https://www.linkedin.com/in/suhasjaineera) · [GitHub](https://github.com/JaineeraSuhas)
